@@ -17,5 +17,25 @@ using Rules
 using Test
 
 @testset "Rules.jl" begin
-    @test isdefined(Rules, :Rules)
+    @testset "Wildcards and variables" begin
+        @test iswildcard(:_)
+        @test !iswildcard(:__)
+        @test !iswildcard(:_x)
+        @test !iswildcard("_")
+
+        @test isdunderwildcard(:__)
+        @test !isdunderwildcard(:_)
+        @test !isdunderwildcard(:___)
+        @test !isdunderwildcard("__")
+
+        for s in (:_x, :_parent, :_x1, :_x_y, :_X, :_α, :_end)
+            @test isvariable(s)
+        end
+        for s in (:_, :__, :___, :__x, :_1, :x, :x_, Symbol(""),
+                  Symbol("_ x"), Symbol("_+"), Symbol("_x-y"))
+            @test !isvariable(s)
+        end
+        @test !isvariable("_x")
+        @test !isvariable(1)
+    end
 end

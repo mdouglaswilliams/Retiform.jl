@@ -20,4 +20,8 @@ A hybrid forward and backward chaining rule-based inference engine and language 
 """
 module Rules
 
+export iswildcard, isdunderwildcard, isvariable
+
+include("Variable.jl")
+
 end # module Rules
