@@ -13,11 +13,30 @@
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
 
-"A Factoid is a abstract type representing a fact-like object."
+"""
+    Factoid
+
+Abstract supertype of fact-like objects: [`Fact`](@ref), [`Pattern`](@ref), and
+[`Pragma`](@ref). Each has a `predicate` symbol and a tuple of `arguments`.
+"""
 abstract type Factoid end
 
 # Facts
 
+"""
+    Fact(predicate::Symbol, arguments::Tuple)
+
+A statement about constant values, such as `parent(bob, al)`.
+
+The constructor does not check its arguments; use [`isfact`](@ref) to test whether a fact
+is well formed. Facts are compared and hashed by value.
+
+# Examples
+```jldoctest
+julia> Fact(:parent, (:bob, :al))
+parent(bob, al)
+```
+"""
 struct Fact <: Factoid
     predicate::Symbol
     arguments::Tuple
@@ -31,7 +50,22 @@ function Base.show(io::IO, fact::Fact)
     print(io, "$(fact.predicate)($(join(fact.arguments, ", ")))")
 end
 
-"Returns true when its argument is a fact."
+"""
+    isfact(x)
+
+Return `true` if `x` is a well-formed [`Fact`](@ref): its predicate is not a wildcard or
+variable, and every argument is a number, a string, or a symbol that is not a wildcard or
+variable.
+
+# Examples
+```jldoctest
+julia> isfact(Fact(:parent, (:bob, :al)))
+true
+
+julia> isfact(Fact(:parent, (:_x, :al)))
+false
+```
+"""
 isfact(::Any) = false
 isfact(x::Fact) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
                   !isvariable(x.predicate) &&
@@ -46,6 +80,21 @@ isfact(x::Fact) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
 
 # Patterns
 
+"""
+    Pattern(predicate::Symbol, arguments::Tuple)
+
+A fact-like template whose arguments may include wildcards and variables, such as
+`parent(_x, al)`.
+
+The constructor does not check its arguments; use [`ispattern`](@ref) to test whether a
+pattern is well formed. Patterns are compared and hashed by value.
+
+# Examples
+```jldoctest
+julia> Pattern(:parent, (:_x, :al))
+parent(_x, al)
+```
+"""
 struct Pattern <: Factoid
     predicate::Symbol
     arguments::Tuple
@@ -68,7 +117,22 @@ function Base.show(io::IO, pattern::Pattern)
     print(io, "$(pattern.predicate)($(join(pattern.arguments, ", ")))")
 end
 
-"Returns true when its argument is a pattern."
+"""
+    ispattern(x)
+
+Return `true` if `x` is a well-formed [`Pattern`](@ref): its predicate is not a wildcard or
+variable, and every argument is a number, a string, or a symbol. Unlike in a fact, symbol
+arguments may be wildcards or variables.
+
+# Examples
+```jldoctest
+julia> ispattern(Pattern(:parent, (:_x, :al)))
+true
+
+julia> ispattern(Pattern(:_x, (:bob, :al)))
+false
+```
+"""
 ispattern(::Any) = false
 ispattern(x::Pattern) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
                         !isvariable(x.predicate) &&
@@ -80,6 +144,11 @@ ispattern(x::Pattern) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicat
 
 # Pragmas (TBD)
 
+"""
+    Pragma(predicate::Symbol, arguments::Tuple)
+
+Placeholder for pragmas, whose meaning is not yet defined.
+"""
 struct Pragma <: Factoid
     predicate::Symbol
     arguments::Tuple
@@ -89,4 +158,9 @@ function Base.show(io::IO, pragma::Pragma)
     print(io, "$(pragma.predicate)($(join(pragma.arguments, ", ")))")
 end
 
+"""
+    ispragma(x)
+
+Placeholder that always returns `false`, even for a [`Pragma`](@ref).
+"""
 ispragma(::Any) = false
