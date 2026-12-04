@@ -71,6 +71,16 @@ using Test
         @test T(:p, (1,)) != T(:p, (2,))
         @test T(:p, (1,)) != T(:p, (1, 2))
         @test T(:p, (:a,)) != T(:p, ("a",))
+
+        # As for plain floats, isequal and hash distinguish signed zeros and unify NaNs.
+        @test T(:p, (0.0,)) == T(:p, (-0.0,))
+        @test !isequal(T(:p, (0.0,)), T(:p, (-0.0,)))
+        @test T(:p, (NaN,)) != T(:p, (NaN,))
+        for nan in (NaN, -NaN, NaN32)
+            @test isequal(T(:p, (NaN,)), T(:p, (nan,)))
+            @test hash(T(:p, (NaN,))) == hash(T(:p, (nan,)))
+            @test length(Set([T(:p, (NaN,)), T(:p, (nan,))])) == 1
+        end
     end
 
     @test Fact(:p, (1,)) != Pattern(:p, (1,))

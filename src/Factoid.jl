@@ -42,8 +42,11 @@ struct Fact <: Factoid
     arguments::Tuple
 end
 
-# Compare facts by value, otherwise === is used. Equal facts must also hash equally.
+# Compare facts by value, otherwise === is used. Sets and dictionaries use isequal, which
+# must agree with hash; it differs from == for NaN and signed zeros.
 Base.:(==)(x::Fact, y::Fact) = x.predicate == y.predicate && x.arguments == y.arguments
+Base.isequal(x::Fact, y::Fact) = x.predicate == y.predicate &&
+                                 isequal(x.arguments, y.arguments)
 Base.hash(x::Fact, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Fact, h)))
 
 function Base.show(io::IO, fact::Fact)
@@ -110,7 +113,9 @@ function Base.:(==)(x::Pattern, y::Pattern)
     return true
 end
 
-# Equal patterns must also hash equally.
+# As for facts, isequal must agree with hash.
+Base.isequal(x::Pattern, y::Pattern) = x.predicate == y.predicate &&
+                                       isequal(x.arguments, y.arguments)
 Base.hash(x::Pattern, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Pattern, h)))
                     
 function Base.show(io::IO, pattern::Pattern)
