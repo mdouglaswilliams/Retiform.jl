@@ -38,4 +38,40 @@ using Test
         @test !isvariable("_x")
         @test !isvariable(1)
     end
+
+    @testset "Facts" begin
+        @test isfact(Fact(:parent, (:bob, "al", 1, 2.5, true)))
+        @test isfact(Fact(:done, ()))
+        for s in (:_, :__, :_x)
+            @test !isfact(Fact(:parent, (s,)))
+            @test !isfact(Fact(s, (:bob,)))
+        end
+        @test !isfact(Pattern(:parent, (:bob,)))
+        @test !isfact(:parent)
+        @test string(Fact(:parent, (:bob, :al))) == "parent(bob, al)"
+    end
+
+    @testset "Patterns" begin
+        @test ispattern(Pattern(:parent, (:bob, :_x, :_, :__, "al", 1)))
+        for s in (:_, :__, :_x)
+            @test !ispattern(Pattern(s, (:bob,)))
+        end
+        @test !ispattern(Fact(:parent, (:bob,)))
+        @test !ispattern(:parent)
+        @test string(Pattern(:parent, (:_x, :al))) == "parent(_x, al)"
+    end
+
+    @testset "$T equality and hashing" for T in (Fact, Pattern)
+        for (x, y) in ((1, 1.0), (big(1), big(1)), ("a", "a"), (:a, :a))
+            @test T(:p, (x,)) == T(:p, (y,))
+            @test hash(T(:p, (x,))) == hash(T(:p, (y,)))
+            @test length(Set([T(:p, (x,)), T(:p, (y,))])) == 1
+        end
+        @test T(:p, (1,)) != T(:q, (1,))
+        @test T(:p, (1,)) != T(:p, (2,))
+        @test T(:p, (1,)) != T(:p, (1, 2))
+        @test T(:p, (:a,)) != T(:p, ("a",))
+    end
+
+    @test Fact(:p, (1,)) != Pattern(:p, (1,))
 end

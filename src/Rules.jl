@@ -21,7 +21,9 @@ A hybrid forward and backward chaining rule-based inference engine and language 
 module Rules
 
 export iswildcard, isdunderwildcard, isvariable
+export Factoid, Fact, Pattern, isfact, ispattern
 
 include("Variable.jl")
+include("Factoid.jl")
 
 end # module Rules
