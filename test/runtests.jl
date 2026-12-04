@@ -84,4 +84,9 @@ using Test
     end
 
     @test Fact(:p, (1,)) != Pattern(:p, (1,))
+
+    @testset "$T display" for T in (Fact, Pattern, Rules.Pragma)
+        @test string(T(:p, ())) == "p()"
+        @test string(T(:p, (:al, "al", 1, 2.5, true))) == "p(al, \"al\", 1, 2.5, true)"
+    end
 end

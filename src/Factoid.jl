@@ -21,6 +21,13 @@ Abstract supertype of fact-like objects: [`Fact`](@ref), [`Pattern`](@ref), and
 """
 abstract type Factoid end
 
+# Strings are quoted to distinguish them from symbols.
+function Base.show(io::IO, x::Factoid)
+    print(io, x.predicate, '(')
+    join(io, (arg isa AbstractString ? repr(arg) : arg for arg in x.arguments), ", ")
+    print(io, ')')
+end
+
 # Facts
 
 """
@@ -48,10 +55,6 @@ Base.:(==)(x::Fact, y::Fact) = x.predicate == y.predicate && x.arguments == y.ar
 Base.isequal(x::Fact, y::Fact) = x.predicate == y.predicate &&
                                  isequal(x.arguments, y.arguments)
 Base.hash(x::Fact, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Fact, h)))
-
-function Base.show(io::IO, fact::Fact)
-    print(io, "$(fact.predicate)($(join(fact.arguments, ", ")))")
-end
 
 """
     isfact(x)
@@ -117,10 +120,6 @@ end
 Base.isequal(x::Pattern, y::Pattern) = x.predicate == y.predicate &&
                                        isequal(x.arguments, y.arguments)
 Base.hash(x::Pattern, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Pattern, h)))
-                    
-function Base.show(io::IO, pattern::Pattern)
-    print(io, "$(pattern.predicate)($(join(pattern.arguments, ", ")))")
-end
 
 """
     ispattern(x)
@@ -157,10 +156,6 @@ Placeholder for pragmas, whose meaning is not yet defined.
 struct Pragma <: Factoid
     predicate::Symbol
     arguments::Tuple
-end
-                    
-function Base.show(io::IO, pragma::Pragma)
-    print(io, "$(pragma.predicate)($(join(pragma.arguments, ", ")))")
 end
 
 """
