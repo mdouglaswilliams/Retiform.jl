@@ -472,8 +472,12 @@ If a constraint throws an error while a rule is matched against working memory, 
 constraint is taken to be false. The rest of the ruleset is still activated, and then a
 [`ConstraintError`](@ref) is thrown.
 
+A rule that is already active in the inference is not activated again, so a ruleset can
+be activated again after rules are added to it. Its initial facts are asserted each time;
+those already in working memory are unchanged.
+
 1. Check that there are no backward rules
-2. Activate the ruleset rules, keeping the first constraint error
+2. Activate the ruleset rules that aren't active yet, keeping the first constraint error
 3. Assert the ruleset initial facts
 4. Throw the constraint error, if there was one
 5. Return nothing
@@ -486,9 +490,11 @@ function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
             throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
                                 "backward chaining is not implemented yet"))
     end
-    # Activate the ruleset rules, keeping the first constraint error
+    # Activate the ruleset rules that aren't active yet, keeping the first constraint error
+    active = Base.IdSet{Rule}(rule_node.rule for rule_node in inference.rule_nodes)
     error = nothing
     for rule in ruleset.rules
+        rule in active && continue
         activate_rule(rule, inference.initial_join, reuse_nodes)
         if isnothing(error) && !isnothing(inference.constraint_error)
             error = ConstraintError("while activating rule $(rule.name)",

@@ -162,7 +162,7 @@ Inside it:
 
 | Call | Effect |
 |------|--------|
-| [`activate(ruleset)`](@ref activate) | Add the ruleset's rules, and assert its initial facts. |
+| [`activate(ruleset)`](@ref activate) | Add the ruleset's rules that aren't active yet, and assert its initial facts. |
 | [`set_inference_strategy!(s)`](@ref set_inference_strategy!) | Choose how rules of equal priority are ordered. |
 | [`start_inference()`](@ref start_inference) | Run rules until none can run or one stops the inference, and return the stop status. |
 | [`wm()`](@ref wm) | Print the working memory. |

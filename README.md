@@ -108,7 +108,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 394 tests. They cover every source file, the engine running complete rulesets,
+There are 398 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples.
 
 ## License

@@ -831,6 +831,37 @@ using Test
             @test inference.cycle == 2 # number and unblocked
         end
 
+        # Activating a ruleset again only activates the rules added to it since, and
+        # asserts its initial facts again
+        fired = Any[]
+        rules = Rules.Ruleset(:again)
+        Rules.@rule (first, rules) begin
+            n(_x)
+            =>
+            push!(fired, (:first, _x))
+        end
+        Rules.@facts (initial, rules) begin
+            n(1)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.activate(rules)
+            @test length(inference.rule_nodes) == 1
+            Rules.start_inference()
+            @test fired == [(:first, 1)]
+            Rules.retract(only(values(inference.working_memory)))
+            Rules.@rule (second, rules) begin
+                n(_x)
+                =>
+                push!(fired, (:second, _x))
+            end
+            Rules.activate(rules)
+            @test [node.rule.name for node in inference.rule_nodes] == [:first, :second]
+            Rules.start_inference()
+            @test fired[2:end] == [(:second, 1), (:first, 1)]
+        end
+
         # Undoing a failed assertion puts the agenda back as it was: rule instances keep
         # their places, and a rule that has already run is not added again
         fired = Any[]
