@@ -22,8 +22,10 @@ module Rules
 
 export iswildcard, isdunderwildcard, isvariable
 export Factoid, Fact, Pattern, isfact, ispattern
+export Assertion
 
 include("Variable.jl")
 include("Factoid.jl")
+include("Assertion.jl")
 
 end # module Rules

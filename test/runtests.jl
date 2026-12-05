@@ -89,4 +89,14 @@ using Test
         @test string(T(:p, ())) == "p()"
         @test string(T(:p, (:al, "al", 1, 2.5, true))) == "p(al, \"al\", 1, 2.5, true)"
     end
+
+    @testset "Assertions" begin
+        fact = Fact(:parent, (:bob, :al))
+        assertion = Assertion(1, fact)
+        @test assertion.seq == 1
+        @test assertion.fact == fact
+        @test string(assertion) == "f-1"
+        @test repr("text/plain", assertion) == "f-1: parent(bob, al)"
+        @test_throws ArgumentError Assertion(1, Fact(:parent, (:_x, :al)))
+    end
 end
