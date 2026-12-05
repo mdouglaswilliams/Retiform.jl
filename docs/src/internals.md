@@ -32,7 +32,8 @@ nodes that facts flow through:
 
 - A **match node** ([`Rules.MatchNode`](@ref)) tests each fact with the right predicate
   against one precondition's pattern and match constraints, and keeps those that match.
-  Rules with an identical precondition share one match node.
+  Rules with an identical precondition share one match node, unless it has constraints:
+  then they only share it if they use the same constraint functions.
 - A **binding join node** ([`Rules.BindingJoinNode`](@ref)) combines each match from the
   join node before it, on the left, with each match from its match node, on the right. It
   keeps the combinations in which shared variables have the same value and the join

@@ -227,6 +227,10 @@ Return the match node for the precondition. If an existing match node matches
 the precondition, return it. Otherwise, return a new match node. Returns a Tuple
 with the match node and a Boolean indicating whether it is an existing node.
 
+A match node is only reused if its constraint functions are the same objects, compared with
+`===`. A constraint written the same way in two places may not be the same: each `@rule`
+makes its own functions, and they may use local variables with different values.
+
 1. Look for an existing match node. If found:
    a. Return the existing match node (Bool == true)
 2. Create a new match node
@@ -241,7 +245,9 @@ function get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{Ma
         for node in nodes
             if node.precondition.clause.goal === precondition.clause.goal &&
                node.precondition.clause.variable === precondition.clause.variable &&
-               node.precondition.clause.pattern == precondition.clause.pattern
+               node.precondition.clause.pattern == precondition.clause.pattern &&
+               length(node.match_functions) == length(precondition.match_functions) &&
+               all(node.match_functions .=== precondition.match_functions)
                 return (node, true)
             end
         end

@@ -674,6 +674,25 @@ using Test
             @test length(only(values(inference.match_index))) == 1
         end
 
+        # Rules whose constraints are written the same way, but use different values, do
+        # not share a match node
+        fired = Any[]
+        rules = Rules.Ruleset(:limits)
+        for limit in (3, 100)
+            Rules.@rule (above, rules) begin
+                p(_x > limit)
+                =>
+                push!(fired, (limit, _x))
+            end
+        end
+        Rules.@inference begin
+            Rules.activate(rules)
+            Rules.@posit p(5)
+            Rules.start_inference()
+            @test fired == [(3, 5)]
+            @test length(only(values(Rules.active_inference().match_index))) == 2
+        end
+
         # A ruleset sees the facts that were asserted before it was activated, including
         # another ruleset's initial facts, and can be activated after the inference starts.
         function double_rules(name)
