@@ -463,4 +463,157 @@ using Test
         @test sprint(Rules.wm, inference) ==
               "Working Memory: 2 entries\n  f-1: p(1)\n  f-2: p(2)\n"
     end
+
+    @testset "Engine" begin
+        facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
+        F(predicate, arguments...) = Fact(predicate, arguments)
+        @test_throws ErrorException Rules.@posit p(1)
+
+        # Forward chaining, with constraints and actions that take several variables
+        rules = Rules.Ruleset(:forward)
+        Rules.@rule (double, rules) begin
+            p(_x)
+            =>
+            Rules.@posit q(_x, $(2 * _x))
+        end
+        Rules.@rule (ordered, rules) begin
+            q(_x, _y > _x)
+            r(_z > _y)
+            =>
+            Rules.@posit s(_z, _y, _x)
+        end
+        Rules.@facts (initial, rules) begin
+            p(1)
+            p(-3)
+            r(1)
+            r(5)
+        end
+        result = Rules.@inference begin
+            Rules.activate(rules)
+            (Rules.start_inference(), facts(Rules.active_inference()))
+        end
+        @test result == (nothing, Set([F(:p, 1), F(:p, -3), F(:r, 1), F(:r, 5),
+                                       F(:q, 1, 2), F(:q, -3, -6), F(:s, 5, 2, 1)]))
+
+        # An existential, and retracting the fact that blocks it
+        rules = Rules.Ruleset(:existential)
+        Rules.@rule (unblocked, rules) begin
+            item(_x)
+            no(blocked(_x))
+            =>
+            Rules.@posit ok(_x)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.@posit item(1)
+            Rules.@posit item(2)
+            blocker = Rules.@posit blocked(2)
+            Rules.start_inference()
+            @test F(:ok, 1) in facts(inference)
+            @test F(:ok, 2) ∉ facts(inference)
+            Rules.retract(blocker)
+            Rules.start_inference()
+            @test F(:ok, 2) in facts(inference)
+            @test inference.cycle == 2
+        end
+
+        # Retracting a fact removes the rule instances that it matched, in any clause
+        rules = Rules.Ruleset(:retraction)
+        Rules.@rule (pair, rules) begin
+            a(_x)
+            b(_y)
+            =>
+            Rules.@posit c(_x, _y)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.start_inference()
+            agenda() = only(values(inference.agenda))
+            a = Rules.@posit a(1)
+            b = Rules.@posit b(2)
+            @test length(agenda()) == 1
+            Rules.retract(b)
+            @test isempty(agenda())
+            Rules.@posit b(3)
+            @test length(agenda()) == 1
+            Rules.retract(a)
+            @test isempty(agenda())
+            Rules.start_inference()
+            @test facts(inference) == Set([F(:b, 3)])
+
+            # Retracting a stale assertion of a fact only warns
+            Rules.@posit a(1)
+            @test_logs (:warn, r"not found") Rules.retract(a)
+            @test F(:a, 1) in facts(inference)
+        end
+
+        # @replace, and asserting a fact again
+        Rules.@inference begin
+            a = Rules.@posit p(1)
+            b = Rules.@replace a p(2)
+            @test facts(Rules.active_inference()) == Set([F(:p, 2)])
+            @test b.fact == F(:p, 2)
+            @test (@test_logs Rules.@posit(p(2))) === b
+        end
+
+        # Stopping, and errors in actions
+        function run_rule(action)
+            rules = Rules.Ruleset(:stop)
+            Rules.@rule (stop, rules) begin
+                go()
+                =>
+                action()
+            end
+            Rules.@inference begin
+                Rules.activate(rules)
+                Rules.@posit go()
+                Rules.start_inference()
+            end
+        end
+        @test run_rule(Rules.succeed) === true
+        @test run_rule(Rules.fail) === false
+        @test run_rule(Rules.stop_simulation) === nothing
+        @test_throws ErrorException("boom") run_rule(() -> error("boom"))
+        @test isnothing(Rules.current_inference)
+
+        # A shared match node feeds every rule that uses it, rules fire in the order they
+        # were defined with the :order strategy, and every node has its own id.
+        fired = Symbol[]
+        rules = Rules.Ruleset(:order)
+        Rules.@rule (second, rules) begin
+            q(_y)
+            p(_x)
+            =>
+            push!(fired, :second)
+        end
+        Rules.@rule (first, rules) begin
+            p(_x)
+            =>
+            push!(fired, :first)
+        end
+        @test [rule.order for rule in rules.rules] == [1, 2]
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.set_inference_strategy!(:order)
+            Rules.activate(rules)
+            Rules.@posit p(1)
+            Rules.@posit q(1)
+            Rules.start_inference()
+            @test fired == [:second, :first]
+            match_nodes = reduce(vcat, collect(values(inference.match_index)))
+            @test length(match_nodes) == 2
+            @test sort([node.id for node in match_nodes]) == ["M1", "M2"]
+            @test [node.id for node in inference.rule_nodes] == ["R1", "R2"]
+
+            path, io = mktemp()
+            close(io)
+            Rules.graph_network(path; title="order")
+            dot = read(path, String)
+            rm(path)
+            @test startswith(dot, "digraph G {")
+            @test occursin("R2: first", dot)
+        end
+    end
 end

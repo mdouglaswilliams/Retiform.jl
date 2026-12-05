@@ -1,0 +1,1289 @@
+#   _______________       ____        _              _ _   |  Julia Rules Engine
+#  /\              \     |  _ \ _   _| | ___  ___   (_) |  |  
+#  \_|  Rules.jl   |     | |_) | | | | |/ _ \/ __|  | | |  |  
+#    |             |     |  _ <| |_| | |  __/\__ \_ | | |  |  M. Douglas Williams
+#    | 1. ________ |     |_| \_\\__,_|_|\___||___(_)/ |_|  |  and other contributors
+#    | 2. ________ |                              |__/     |  
+#    | 3. ________ |                                       |  
+#    |   __________|_                                      |  
+#     \_/____________/                                     |  
+#
+# A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
+#
+# Licensed under the MIT License. See LICENSE.md file in the project root for full license
+# information.
+
+# ------------------------------------------------------------------------------
+#
+# Assert, Retract, and Replace
+#
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Assert
+#
+# @posit(clause)
+#   |
+#   v
+# assert(predicate::Symbol, arguments...)::Assertion
+#   |
+#   v
+# assert(fact::Fact)::Assertion
+#   |
+#   v
+# assert(assertion::Assertion)::Assertion
+# ------------------------------------------------------------------------------
+
+"""
+    assert(assertion::Assertion)::Assertion
+
+Add the assertion to the assertion indexes and match against match nodes.
+
+At this point, we know that assertion is a new assertion in the current
+inference - because assert(::Fact) would have returned the existing assertion.
+
+1. Trace ">>> f-<sequence?: <fact>"
+2. Add assertion to assertion indexes
+3. Propagate match to match nodes for the predicate
+"""
+function assert(assertion::Assertion)::Assertion
+    # Trace assertion
+    @inference_trace(">>> f-$(assertion.seq): $(assertion.fact)")
+    # Add assertion to assertion indexes
+    inference = active_inference()
+    inference.working_memory[assertion.seq] = assertion
+    inference.assertion_index[assertion.fact] = assertion
+    # Propagate match to match nodes for the predicate
+    for match_node in get(inference.match_index,
+                          assertion.fact.predicate,
+                          MatchNode[])
+        match_assertion(match_node, assertion)
+    end
+    return assertion
+end
+
+"""
+    assert(fact::Fact)::Assertion
+
+Assert a `fact` into the current working memory. If the `fact` has already been
+asserted, then just return the existing assertion. Otherwise, create a new
+assertion, add it to the working memory (i.e., update the indexes in the current
+inference), and propagate it to the rule network.
+
+1. If fact is already asserted:
+   a. Trace "=== f-<sequence>: <fact>"
+   b. Return the existing assertion
+2. Create a new assertion
+3. Add assertion to indexes and propagate
+
+Usually, you will use the @posit macro, which is more convenient.
+"""
+function assert(fact::Fact)::Assertion
+    # If fact is already asserted, return the existing assertion
+    existing = get(active_inference().assertion_index, fact, nothing)
+    if !isnothing(existing)
+        @inference_trace("=== f-$(existing.seq): $fact")
+        return existing
+    end
+    # Create a new assertion
+    seq = inference_next_seq!()
+    assertion = Assertion(seq, fact)
+    # Add assertion to indexes and propagate
+    return assert(assertion)
+end
+
+"""
+    assert(predicate::Symbol, arguments...)::Assertion
+
+Assert the fact given by its predicate and arguments. This is used by the
+@posit macro for convenience.
+"""
+function assert(predicate::Symbol, arguments...)::Assertion
+    assert(Fact(predicate, Tuple(arguments)))
+end
+
+"""
+    @posit(clause)
+
+Assert a fact in the current working memory and return its assertion. Symbols are
+not evaluated unless they are variables or preceded by a dollar sign "\$" - i.e.,
+interpolated.
+
+# Clause arguments
+- wildcard: insert nothing
+- variable: use its (escaped) value
+- symbol: quote it
+- \$expr: interpolation
+- otherwise use its escaped value
+
+# Notes
+- We would rather name this @assert but that conflicts with the @assert macro
+  from Base.
+"""
+macro posit(clause)
+    quote
+        assert($(posit_arguments(clause)...))
+    end
+end
+
+"""
+    posit_arguments(clause)
+
+Return the quoted predicate and the argument expressions of a fact clause for `assert`, as
+described for [`@posit`](@ref).
+"""
+function posit_arguments(clause)
+    isa(clause, Expr) && clause.head === :call && isa(clause.args[1], Symbol) ||
+        throw(ArgumentError("Expected a fact such as p(1), given $clause"))
+    args = Any[QuoteNode(clause.args[1])]
+    for arg in clause.args[2:end]
+        if isa(arg, Symbol) # Symbols - including wildcards and variables
+            if iswildcard(arg) # wildcard - insert nothing
+                push!(args, nothing)
+            elseif isvariable(arg) # variable - use its (escaped) value
+                push!(args, esc(arg))
+            else # otherwise quote it
+                push!(args, QuoteNode(arg))
+            end
+        elseif isa(arg, Expr) && arg.head == :$ # interpolation
+            push!(args, esc(arg.args[1]))
+        else
+            push!(args, esc(arg))
+        end
+    end
+    return args
+end
+
+# ------------------------------------------------------------------------------
+# Retract
+#
+# retract(assertion::Assertion)::Nothing
+# ------------------------------------------------------------------------------
+
+"""
+    retract(assertion::Assertion)::Nothing
+
+Remove the assertion from working memory and propagate the unmatch.
+
+1. If assertion isn't the one in the index for its fact, warn and return nothing
+2. Trace "<<< f-<sequence>: <fact>"
+3. Remove assertion from the indexes
+4. Propagate unmatch to match nodes for the match nodes
+5. Return nothing
+"""
+function retract(assertion::Assertion)::Nothing
+    inference = active_inference()
+    # Do nothing if this assertion isn't in working memory. An assertion of the same fact
+    # with another sequence number is a stale one, which has already been retracted.
+    # To do: Is this the right thing to do?
+    if get(inference.assertion_index, assertion.fact, nothing) !== assertion
+        @warn "retract: Assertion not found in current environment" assertion
+        return nothing
+    end
+    # Trace retraction
+    @inference_trace("<<< f-$(assertion.seq): $(assertion.fact)")
+    # Remove assertion from the indexes
+    delete!(inference.working_memory, assertion.seq)
+    delete!(inference.assertion_index, assertion.fact)
+    # Propagate unmatch to match nodes
+    for match_node in get(inference.match_index,
+                          assertion.fact.predicate,
+                          MatchNode[])
+        unmatch(match_node, assertion)
+    end
+    return nothing
+end
+
+# ------------------------------------------------------------------------------
+# Replace
+#
+# @replace assertion clause
+# ------------------------------------------------------------------------------
+
+"""
+    @replace assertion clause
+
+Replace the assertion with the fact clause, and return the new assertion. First, remove
+the assertion, then assert the fact clause as [`@posit`](@ref) does. This does not reuse
+the assertion, which is immutable.
+"""
+macro replace(assertion, clause)
+    quote
+        retract($(esc(assertion)))
+        assert($(posit_arguments(clause)...))
+    end
+end
+
+# ------------------------------------------------------------------------------
+#
+# Rule Network
+#
+# ------------------------------------------------------------------------------
+
+"""
+    get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{MatchNode, Bool}
+
+Return the match node for the precondition. If an existing match node matches
+the precondition, return it. Otherwise, return a new match node. Returns a Tuple
+with the match node and a Boolean indicating whether it is an existing node.
+
+1. Look for an existing match node. If found:
+   a. Return the existing match node (Bool == true)
+2. Create a new match node
+3. Add new match node to the match node index
+4. Return the new match node (Bool == false)
+"""
+function get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{MatchNode, Bool}
+    # Return an existing match node, if found
+    inference = active_inference()
+    nodes = get!(inference.match_index, precondition.match_pattern.predicate, MatchNode[])
+    if reuse_nodes
+        for node in nodes
+            if node.precondition.clause.goal === precondition.clause.goal &&
+               node.precondition.clause.variable === precondition.clause.variable &&
+               node.precondition.clause.pattern == precondition.clause.pattern
+                return (node, true)
+            end
+        end
+    end
+    # Create a new match node
+    id = "M$(inference.next_match_node_seq)"
+    inference.next_match_node_seq += 1
+    node = MatchNode(id,
+                     AbstractNode[],
+                     OrderedSet{Match}(),
+                     precondition,
+                     precondition.match_functions,
+                     Ref(0))
+    # Add new match node to the match node index
+    push!(nodes, node)
+    # Return the new match node (Bool == false)
+    return (node, false)
+end
+
+"""
+    get_join_node(left::JoinNode,
+                  right::MatchNode,
+                  precondition::Precondition,
+                  reuse_nodes::Bool)::Tuple{JoinNode, Bool}
+
+Return the join node for the given context. If an existing join node matches
+the context, return it. Otherwise, return a new join node. Returns a Tuple
+with the join node and a Boolean indicating whether it is an existing node.
+
+A join node with constraints is never reused, as its constraint functions belong to one
+rule. The join node's functions take the joined bindings, from which they look up the
+precondition's join variables.
+
+1. Look for an existing join node. If found:
+   a. Return the existing join node (Bool == true)
+2. Create a new join node
+3. Return the new join node (Bool == false)
+"""
+function get_join_node(left::JoinNode,
+                       right::MatchNode,
+                       precondition::Precondition,
+                       reuse_nodes::Bool)::Tuple{JoinNode, Bool}
+    existential = precondition.existential
+    # Return an existing join node, if found
+    if reuse_nodes && isempty(precondition.join_functions)
+        for node in left.successors
+            # isa(node, JoinNode) || continue
+            if !isa(node, JoinNode)
+                continue
+            end
+            if isnothing(existential)
+                # Check binding join context
+                if isa(node, BindingJoinNode) &&
+                   left === node.left &&
+                   right === node.right &&
+                   isempty(node.join_functions)
+                    return (node, true)
+                end
+            else
+                # Check existential join context
+                if isa(node, ExistentialJoinNode) &&
+                   existential === node.existential &&
+                   left === node.left &&
+                   right === node.right &&
+                   isempty(node.join_functions)
+                    return (node, true)
+                end
+            end
+        end
+    end
+    # Join functions take the joined bindings
+    variables = precondition.clause.join_variables
+    join_functions = Function[bindings -> f((bindings[v] for v in variables)...)
+                              for f in precondition.join_functions]
+    # Create a new join node
+    inference = active_inference()
+    id = "J$(inference.next_join_node_seq)"
+    inference.next_join_node_seq += 1
+    if isnothing(existential)
+        # Create a new binding join node
+        node = BindingJoinNode(id,
+                               AbstractNode[],
+                               OrderedSet{Match}(),
+                               left,
+                               right,
+                               join_functions,
+                               Dict{AbstractNode, Int64}())
+    else
+        # Create a new existential join node
+        node = ExistentialJoinNode(id,
+                                   AbstractNode[],
+                                   OrderedSet{Match}(),
+                                   left,
+                                   right,
+                                   join_functions,
+                                   Dict{AbstractNode, Int64}(),
+                                   existential,
+                                   Counts())
+    end
+    # Return the new join node (Bool == false)
+    return (node, false)
+end
+
+# ------------------------------------------------------------------------------
+#
+# Ruleset Activation
+#
+# ------------------------------------------------------------------------------
+
+"""
+    activate(ruleset::Ruleset)::Nothing
+
+Activate a ruleset in the current environment.
+
+1. Activate the ruleset rules
+2. Assert the ruleset initial facts
+3. Return nothing
+"""
+function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
+    # Activate the ruleset rules
+    for rule in ruleset.rules
+        activate_rule(rule, active_inference().initial_join, reuse_nodes)
+    end
+    # Assert the ruleset initial facts
+    for fact in ruleset.facts
+        assert(fact)
+    end
+    return nothing
+end
+
+"""
+    activate_rule(rule::Rule, initial_join_node::JoinNode)::Nothing
+
+Activate a rule by adding its nodes to the rule network. Also maintains edge
+weights (number of paths to a rule node) for labeling the edges on the rule
+network.
+
+1. Process precondition clauses
+   a. Get/create match node
+   b. Get/create join node
+   c. Link the nodes
+2. Create rule node and link to previous join node
+3. Return nothing
+"""
+function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Bool)::Nothing
+    # Process precondition clauses
+    previous_join_node = initial_join_node
+    for precondition in rule.preconditions
+        # Get/create match node
+        match_node, match_node_found = get_match_node(precondition, reuse_nodes)
+        # Get/create join node
+        join_node, join_node_found = get_join_node(previous_join_node,
+                                                   match_node,
+                                                   precondition,
+                                                   reuse_nodes)
+        # Link the nodes. A new join node is linked to both of its inputs, even if the
+        # match node is an existing one.
+        if !join_node_found
+            link_nodes(previous_join_node, join_node)
+            link_nodes(match_node, join_node)
+        end
+        previous_join_node.edge_weights[join_node] =
+            get(previous_join_node.edge_weights, join_node, 0) + 1
+        previous_join_node = join_node
+    end
+    # Create rule node and link to previous join node
+    inference = active_inference()
+    id = "R$(inference.next_rule_node_seq)"
+    inference.next_rule_node_seq += 1
+    rule_node = RuleNode(id, AbstractNode[], OrderedSet{Match}(), previous_join_node, rule)
+    link_nodes(previous_join_node, rule_node)
+    previous_join_node.edge_weights[rule_node] =
+        get(previous_join_node.edge_weights, rule_node, 0) + 1
+    push!(inference.rule_nodes, rule_node)
+    return nothing
+end
+
+"""
+    merge_bindings(bindings_1::Bindings, bindings_2::Bindings)
+
+Merge two sets of bindings. Where both bind a variable, the binding in `bindings_1` is
+kept. Neither set of bindings is changed.
+"""
+function merge_bindings(bindings_1::Bindings, bindings_2::Bindings)
+    merged = bindings_1
+    for (variable, value) in bindings_2
+        haskey(merged, variable) || (merged = extend(merged, variable, value))
+    end
+    return merged
+end
+
+# ------------------------------------------------------------------------------
+#
+# Match Node Processing
+#
+# Match nodes process assertions (match) and retractions (unmatch). Match 
+# propagates matches and nonmatches. Unmatch unpropagates matches and 
+# nonmatches.
+# ------------------------------------------------------------------------------
+
+"""
+    match_assertion(match_node::MatchNode, assertion::Assertion)
+
+Match the fact in the assertion against the pattern in the match node and
+propagate the match or nonmatch through the rule network.
+
+1. Increment match count - used for existential processing
+2. Create the initial binding including the assertion variable if there is one
+3. Unify the match node pattern with the assertion fact
+4. Check match constraints
+5. Propagate match or nonmatch to successors
+"""
+function match_assertion(match_node::MatchNode, assertion::Assertion)
+    # Increment match count - used for existential processing
+    match_node.n[] += 1
+    # Create the initial binding including the assertion variable if there is
+    # one. This allows the assertion variable to be used in the match.
+    precondition = match_node.precondition
+    initial_bindings = null_bindings
+    if !isnothing(precondition.variable)
+        initial_bindings = extend(initial_bindings, precondition.variable, assertion)
+    end
+    # Unify the match node pattern with the assertion fact
+    bindings = unify(precondition.match_pattern,
+                     assertion.fact,
+                     initial_bindings)
+    # Check match constraints, which take the match variables in order
+    if !isnothing(bindings)
+        variables = precondition.clause.match_variables
+        for func in precondition.match_functions
+            if !func((bindings[v] for v in variables)...)
+                bindings = nothing
+                break
+            end
+        end
+    end
+    # Propagate match or nonmatch to successors
+    if !isnothing(bindings)
+        # Create and propagate match to successors
+        match = Match([assertion], bindings)
+        propagate_match_to_successors(match, match_node)
+    else
+        # Propagate nonmatch to successors
+        propagate_nonmatch_to_successors(match_node)
+    end
+end
+
+"""
+    unmatch(match_node::MatchNode, assertion::Assertion)
+
+Retract (unmatch) an assertion from the match node and unpropagate the match
+or nonmatch through the rule network.
+
+1. Decrement match count - used for existential processing
+2. Search for assertion in match node matches, if found:
+   a. Unpropagate match to successors
+   b. Return nothing
+5. Unpropagate nonmatch to successors
+"""
+function unmatch(match_node::MatchNode, assertion::Assertion)
+    # Decrement match node - used for existential processing
+    match_node.n[] -= 1
+    # Search for assertion in match node matches and remove it if found
+    # Note that there is exactly one assertion in a match node match and there
+    # can only be one match for an assertion.
+    for match in match_node.matches
+        if match.assertions[1] === assertion # exactly one assertion
+            # Remove match
+            unpropagate_match_to_successors(match, match_node)
+            return nothing # at most one match
+        end
+    end
+    # Unpropagate nonmatch to successors
+    unpropagate_nonmatch_to_successors(match_node)
+end
+
+# ------------------------------------------------------------------------------
+#
+# Match Propagation and Unpropagation
+#
+#   - Propagate match
+#   - Propagate nonmatch
+#   - Unpropagate match
+#   - Unpropagate nonmatch
+#
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Propagate Match
+#
+#   - Propagate match from match node to binding join node
+#   - Propagate match from match node to existential join node
+#   - Propagate match from join node to binding join node
+#   - Propagate match from join node to existential join node
+#   - Propagate match from join node to rule node
+# ------------------------------------------------------------------------------
+
+function propagate_match end
+
+"""
+    propagate_match_to_successors(match::Match, node::AbstractNode)
+
+Add match to node matches and propagate to the node successors.
+"""
+function propagate_match_to_successors(match::Match, node::AbstractNode)
+    # Add match to node matches
+    add_match(match, node)
+    # Propagate match to successor nodes
+    for successor in node.successors
+        # Dispatch to appropriate propagater
+        propagate_match(match, node, successor)
+    end
+    return nothing
+end
+
+"""
+    propagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
+
+Propagate a right match from a match node to a binding join node.
+
+1. Iterate over all join node left matches (from left join node):
+   a. Join left and right matches
+   b. Do nothing if no join
+   c. Propagate joined match to successors
+"""
+function propagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
+    # Iterate over all join node left matches (from left join node)
+    for left_match in target.left.matches
+        # Join left and right matches
+        joined_match = join_matches(left_match, right_match, target)
+        # isnothing(joined_match) && continue # Do nothing if no join
+        if isnothing(joined_match)
+            continue
+        end
+        # Propagate joined match to successors
+        propagate_match_to_successors(joined_match, target)
+    end
+end
+
+"""
+    propagate_match(right_match::Match, source::MatchNode, target::ExistentialJoinNode)
+
+Propagate a match from a match node to an existential join node.
+
+1. Get match count from the match node, which went up by 1
+2. Iterate over all join node left matches (from left join node):
+   a. Join left and right matches
+   b. Update the left match count, which either stays the same or goes up by 1)
+   c. Process the existential
+
+Existential processing in a join node is based on the inferred change in join
+count for the joined match as shown in the following table. Note that it is the
+left match that is propagated not the joined match.
+
+existential | joined match? | count | interpretation
+------------+---------------+-------+-------------------------------------------
+notany, no  | true          | 1     | count went from 0 to 1
+            |               |       | unpropagate left match to successors
+------------+---------------+-------+-------------------------------------------
+any         | true          | 1     | count went from 0 to 1
+            |               |       | propagate left match to successors
+------------+---------------+-------+-------------------------------------------
+notall      | false         | n - 1 | count went from n to n - 1
+            |               |       | propagate left match to successors
+------------+---------------+-------+-------------------------------------------
+all         | false         | n - 1 | count went from n to n - 1
+            |               |       | unpropagate left match to successors
+------------+---------------+-------+-------------------------------------------
+"""
+function propagate_match(right_match::Match, source::MatchNode, target::ExistentialJoinNode)
+    # Get match count from the match node, which went up by 1
+    n = target.right.n[]
+    # Iterate over all join node left matches (from left join node)
+    for left_match in target.left.matches
+        # Join left and right matches
+        joined_match = join_matches(left_match, right_match, target)
+        # Update the left match count, which either stays the same or goes up by 1)
+        # isnothing(joined_match) || increment!(target.counts, left_match)
+        if !isnothing(joined_match)
+            increment!(target.counts, left_match)
+        end
+        count = target.counts[left_match]
+        # Process the existential
+        if target.existential === :notany || target.existential === :no
+            if !isnothing(joined_match) && count == 1 # count went from 0 to 1
+                unpropagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :any
+            if !isnothing(joined_match) && count == 1 # count went from 0 to 1
+                propagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :notall
+            if isnothing(joined_match) && count == n - 1 # count went from n to n - 1
+                propagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :all
+            if isnothing(joined_match) && count == n - 1 # count went from n to n - 1
+                unpropagate_match_to_successors(left_match, target)
+            end
+        else
+            error("Unknown existential $(target.existential)")
+        end
+    end
+end
+
+"""
+    propagate_match(match::Match, source::JoinNode, target::BindingJoinNode)
+
+Propagate a match from a join node to a binding join node.
+"""
+function propagate_match(left_match::Match, source::JoinNode, target::BindingJoinNode)
+    # Join match from join node to matches from previous join node
+    for right_match in target.right.matches
+        # Join left and right matches
+        joined_match = join_matches(left_match, right_match, target)
+        # isnothing(joined_match) && continue # do nothing if no join
+        if isnothing(joined_match)
+            continue
+        end
+        propagate_match_to_successors(joined_match, target)
+    end
+end
+
+"""
+    propagate_match(match::Match, source::JoinNode, target::ExistentialJoinNode)
+
+Propagate a match from a join node to an existential join node.
+"""
+function propagate_match(left_match::Match, source::JoinNode, target::ExistentialJoinNode)
+    # Get universe count (n) from the match node
+    n = target.right.n[]
+    # Compute join count
+    count = 0
+    for right_match in target.right.matches
+        # Join left and right matches
+        joined_match = join_matches(left_match, right_match, target)
+        # Update the left match count
+        # isnothing(joined_match) || (count += 1)
+        if !isnothing(joined_match)
+            count += 1
+        end
+    end
+    # Store join count
+    target.counts.table[left_match] = count
+    # Process the existential
+    if target.existential === :notany || target.existential === :no
+        if count == 0
+            propagate_match_to_successors(left_match, target)
+        end
+    elseif target.existential === :any
+        if count > 0 
+            propagate_match_to_successors(left_match, target)
+    end
+    elseif target.existential === :notall
+        if count < n
+            propagate_match_to_successors(left_match, target)
+        end
+    elseif target.existential === :all
+        if count == n
+            propagate_match_to_successors(left_match, target)
+        end
+    else
+       error("Unknown existential $(target.existential)")
+    end
+end
+
+"""
+    propagate_match(match::Match, ::JoinNode, rule_node::RuleNode)
+
+Propagate a match from a join node to a rule node.
+"""
+function propagate_match(match::Match, source::JoinNode, rule_node::RuleNode)
+    priority = rule_node.rule.priority
+    strategy = active_inference().strategy
+    if strategy === :breadth
+        key = active_inference().cycle
+        func = <
+    elseif strategy === :depth
+        key = active_inference().cycle
+        func = >
+    elseif strategy === :random
+        key = rand(Int64)
+        func = <
+    elseif strategy === :complexity
+        key = rule_node.rule.specificity
+        func = >
+    elseif strategy === :simplicity
+        key = rule_node.rule.specificity
+        func = <
+    elseif strategy === :order
+        key = rule_node.rule.order
+        func = <
+    else
+        error("Unknown strategy: $strategy")
+    end
+    rule_instance = RuleInstance(rule_node, priority, key, rule_node.rule, match)
+    agenda_add!(rule_instance, func)
+    add_match(match, rule_node)
+end
+
+# ------------------------------------------------------------------------------
+# Propagate Nonmatch
+#
+# Nonmatches are only propagated from a match nodes to join nodes. Only left
+# matches are propagated out due to existentials.
+#
+# - Propagate nonmatch from match node to binding join node
+# - Propagate nonmatch from match node to existential join node
+# ------------------------------------------------------------------------------
+
+function propagate_nonmatch end
+
+"""
+    propagate_nonmatch_to_successors(match_node::MatchNode)
+
+Propagate nonmatch to successor nodes.
+"""
+function propagate_nonmatch_to_successors(match_node::MatchNode)
+    # Propagate nonmatch to successor nodes
+    for successor in match_node.successors
+        # Dispatch to appropriate propagater
+        propagate_nonmatch(match_node, successor)
+    end
+    return nothing
+end
+
+"""
+    propagate_nonmatch(source::MatchNode, target::BindingJoinNode)
+
+Propagate a nonmatch from a match node to a binding join node. There is nothing
+to do, but may occur because of match node reuse.
+"""
+function propagate_nonmatch(source::MatchNode, target::BindingJoinNode)
+    return nothing
+end
+
+"""
+    propagate_nonmatch(::MatchNode, target::ExistentialJoinNode)
+
+Propagate a nonmatch from a match node to an ExistentialJoinNode join node.
+
+1. Get match count from the match node, which went up by 1
+2. Iterate over all join node left matches (from left join node):
+   a. Get the join count for the left match, which did not change
+   b. Process the existential
+
+Existential processing in a join node is based on the inferred change in join
+count for the joined match as shown in the following table. Note that it is the
+left match that is propagated not the joined match.
+```
+existential | count | interpretation
+------------+-------+-------------------------------------------
+notany, no  | N/A   | count stayed the same
+            |       | do nothing
+------------+-------+-------------------------------------------
+any         | N/A   | count stayed the same
+            |       | do nothing
+------------+-------+-------------------------------------------
+notall      | n - 1 | count went from n to n - 1
+            |       | propagate left match to successors
+------------+-------+-------------------------------------------
+all         | n - 1 | count went from n to n - 1
+            |       | unpropagate left match to successors
+------------+-------+-------------------------------------------
+```
+"""
+function propagate_nonmatch(source::MatchNode, target::ExistentialJoinNode)
+    # Get match count from the match node, which went up by 1
+    # Note: n went from n to n + 1 but count did not change
+    n = target.right.n[]
+    # Iterate over all join node left matches (from left join node)
+    for left_match in target.left.matches
+        # Get the join count for the left match
+        count = target.counts[left_match]
+        # Process the existential
+        if target.existential === :notany || target.existential === :no
+        elseif target.existential === :any
+        elseif target.existential === :notall
+            if count == n - 1 # count went from n to n - 1
+                propagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :all
+            if count == n - 1 # count went from n to n - 1
+                unpropagate_match_to_successors(left_match, target)
+            end
+        else
+            error("Unknown existential $(target.existential)")
+        end
+    end
+end
+
+# ------------------------------------------------------------------------------
+# Unpropagate Match
+# ------------------------------------------------------------------------------
+
+function unpropagate_match end
+
+"""
+    unpropagate_match_to_successors(match::Match, node::AbstractNode)
+
+Remove match from node matches and unpropagate it to the node successors.
+"""
+function unpropagate_match_to_successors(match::Match, node::AbstractNode)
+    # Remove match from node matches
+    remove_match(match, node)
+    # Propagate match to successor nodes
+    for successor in node.successors
+        # Dispatch to appropriate unpropagator
+        unpropagate_match(match, node, successor)
+    end
+    return nothing
+end
+
+"""
+    unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
+"""
+function unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
+    assertion = right_match.assertions[1] # A right match has exactly 1 assertion
+    # A joined match starts with the assertion of its right match. The matches are
+    # collected first, as unpropagating them removes them from the node.
+    for joined_match in collect(target.matches)
+        if first(joined_match.assertions) === assertion
+            unpropagate_match_to_successors(joined_match, target)
+        end
+    end
+end
+
+"""
+    unpropagate_match(right_match::Match, source::MatchNode, target::ExistentialJoinNode)
+
+Unpropagate a match from a match node to an existential join node.
+"""
+function unpropagate_match(right_match::Match, source::MatchNode, target::ExistentialJoinNode)
+    # Get universe count (n) from the match node - went down by 1
+    n = target.right.n[]
+    # Join match from match node to matches from previous join node
+    for left_match in target.left.matches
+        # Join left and right matches
+        joined_match = join_matches(left_match, right_match, target)
+        # Update the left match count (either stay the same or go down by 1)
+        # isnothing(joined_match) || decrement!(target.counts, left_match)
+        if !isnothing(joined_match)
+            decrement!(target.counts, left_match)
+        end
+        count = target.counts[left_match]
+        # Process the existential
+        if target.existential === :notany || target.existential === :no
+            if !isnothing(joined_match) && count == 0 # count went from 1 to 0
+                propagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :any
+            if !isnothing(joined_match) && count == 0 # count went from 1 to 0
+                unpropagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :notall
+            if isnothing(joined_match) && count == n # count went from n - 1 to n 
+                unpropagate_match_to_successors(left_match, target)
+            end
+        elseif target.existential === :all
+            if isnothing(joined_match) && count == n # count went from n - 1 to n
+                propagate_match_to_successors(left_match, target)
+            end
+        else
+            error("Unknown existential $(target.existential)")
+        end
+    end
+end
+
+function unpropagate_match(match::Match, source::JoinNode, target::BindingJoinNode)
+    # Unpropagate match to successors. The matches are collected first, as unpropagating
+    # them removes them from the node.
+    for node_match in collect(target.matches)
+        if issuffix(match, node_match)
+            unpropagate_match_to_successors(node_match, target)
+        end
+    end
+end
+
+function unpropagate_match(match::Match, source::JoinNode, target::ExistentialJoinNode)
+    delete!(target.counts, match)
+    # Unpropagate match to successors
+    for node_match in collect(target.matches)
+        if issuffix(match, node_match)
+            unpropagate_match_to_successors(node_match, target)
+        end
+    end
+end
+
+function unpropagate_match(match::Match, source::JoinNode, target::RuleNode)
+    # The match may have been removed because the rule instance has already
+    # executed. This is not an error or unexpected.
+    if match ∈ target.matches
+        # Remove match from node matches
+        remove_match(match, target)
+        # Remove from agenda.
+        agenda_remove!(target.rule, match)
+    end
+end
+
+# ------------------------------------------------------------------------------
+# Unpropagate Nonmatch
+#
+# Nonmatches are only unpropagated from a match nodes to join nodes. Only left
+# matches are propagated out due to existentials.
+# ------------------------------------------------------------------------------
+
+function unpropagate_nonmatch end
+
+"""
+    unpropagate_nonmatch_to_successors(match_node::MatchNode)
+
+Unpropagate a nonmatch to successor nodes.
+"""
+function unpropagate_nonmatch_to_successors(match_node::MatchNode)
+    for successor in match_node.successors
+        # Dispatch to the appropriate unpropagator
+        unpropagate_nonmatch(match_node, successor)
+    end
+end
+
+"""
+    unpropagate_nonmatch(::MatchNode, join_node::BindingJoinNode)
+
+Unpropagate a nonmatch from a binding join node.
+"""
+function unpropagate_nonmatch(source::MatchNode, join_node::BindingJoinNode)
+    return nothing
+end
+
+"""
+    unpropagate_nonmatch(::MatchNode, join_node::ExistentialJoinNode)
+
+Unpropagate a nonmatch from an existential join node.
+"""
+function unpropagate_nonmatch(source::MatchNode, join_node::ExistentialJoinNode)
+    # Get match count (n) from the match node
+    # Note: n went from n to n + 1 but count did not change
+    n = join_node.right.n[]
+   # Join match from match node to matches from previous join node
+    for left_match in join_node.left.matches
+        count = join_node.counts[left_match]
+        # Process the existential
+        if join_node.existential === :notany || join_node.existential === :no
+            continue
+        elseif join_node.existential === :any
+            continue
+        elseif join_node.existential === :notall
+            if count == n # count went from n to n + 1
+                unpropagate_match_to_successors(left_match, join_node)
+            end
+        elseif join_node.existential === :all
+            if count == n # count went from n to n + 1
+                propagate_match_to_successors(left_match, join_node)
+            end
+        else
+            error("Unknown existential $(join_node.existential)")
+        end
+    end
+end
+
+# ------------------------------------------------------------------------------
+#
+# Join
+#
+# ------------------------------------------------------------------------------
+
+"""
+    join_matches(left_match::Match, right_match::Match, join_node::JoinNode)
+
+Join two matches and return the joined match, or nothing if they do not join. Variables
+bound in both matches must have the same value, compared as [`unify`](@ref) does, and the
+join node's constraint functions must all be true.
+
+The joined match's assertions are those of the right match followed by those of the left
+match.
+"""
+function join_matches(left_match::Match, right_match::Match, join_node::JoinNode)
+    for (key, value) in right_match.bindings
+        if haskey(left_match.bindings, key) && !samevalue(value, left_match.bindings[key])
+            return nothing
+        end
+    end
+    assertions = (right_match.assertions..., left_match.assertions...)
+    bindings = merge_bindings(left_match.bindings, right_match.bindings)
+    for func in join_node.join_functions
+        func(bindings) || return nothing
+    end
+    joined_match = Match(assertions, bindings)
+    return joined_match
+end
+
+# ------------------------------------------------------------------------------
+#
+# Rule Instances (also see rule.jl)
+#
+# ------------------------------------------------------------------------------
+
+"""
+Execute a rule instance by applying the rule action to the values of its action
+variables, in order, from the instance bindings.
+"""
+function apply(rule_instance::RuleInstance)
+    # @inference_trace("=== $rule_instance")
+    rule = rule_instance.rule
+    bindings = rule_instance.match.bindings
+    # All the clauses of a rule share its action variables
+    variables = isempty(rule.preconditions) ? Symbol[] :
+                first(rule.preconditions).clause.action_variables
+    apply(rule, Any[bindings[v] for v in variables]) # from Rule_DSL.jl
+end
+
+"""
+    assertion_matches(node::AbstractNode, assertion::Assertion)
+
+Returns a list of the matches in the node for the assertion.
+"""
+function assertion_matches(node::AbstractNode, assertion::Assertion)
+    matches = Match[]
+    for match in node.matches
+        if assertion in match.assertions
+            push!(matches, match)
+        end
+    end
+    return matches
+end
+
+# ------------------------------------------------------------------------------
+#
+# Agenda Maintenance
+#
+# ------------------------------------------------------------------------------
+
+" Add a rule instance to the agenda."
+function agenda_add!(rule_instance::RuleInstance, func::Function)
+    @inference_trace("==> $rule_instance")
+    priority = rule_instance.priority
+    # key = rule_instance.key
+    queue = get!(active_inference().agenda, priority, RuleInstance[])
+    # Add new rule instance at the end
+    push!(queue, rule_instance)
+    # Sink it down to the appropriate slot
+    i = length(queue)
+    while i > 1 && func(queue[i].key, queue[i-1].key)
+        queue[i-1], queue[i] = queue[i], queue[i-1]
+        i -= 1
+    end
+    # If the when_equals field is :before, sink below any equal values
+    if active_inference().when_equal === :before
+        while i > 1 && queue[i].key == queue[i-1].key
+            queue[i-1], queue[i] = queue[i], queue[i-1]
+            i -= 1
+        end
+    end
+end
+
+"""
+    agenda_remove!(rule::Rule, match::Match)
+
+Remove the instance of the rule for the given match.
+
+1. Find the rule instance
+2. If not found:
+   a. Warn "agenda_remove!: No matching rule instance on agenda" rule.name match
+   b. Return nothing
+3. Trace "<== <rule instance>"
+4. Delete the rule instance
+"""
+function agenda_remove!(rule::Rule, match::Match)
+    # Find the rule instance
+    queue = get(active_inference().agenda, rule.priority, RuleInstance[])
+    ndx = findfirst(rule_instance -> rule_instance.rule === rule &&
+                                     isequal(rule_instance.match, match),
+                    queue)
+    if isnothing(ndx)
+        @info "agenda_remove!: No matching rule instance on agenda" rule.name match
+        return nothing
+    end
+    # Get the rule instance to remove from the agenda
+    rule_instance = queue[ndx]
+    # Trace "<== <rule instance>"
+    @inference_trace("<== $rule_instance")
+    # Delete the rule instance
+    deleteat!(queue, ndx)
+end
+
+"""
+    start_inference(inference::Inference=active_inference(); iterations=nothing)
+
+Execute the main loop for `inference`, which is the current inference while it runs. Rule
+instances are executed until the agenda is empty or, if `iterations` is given, that many
+have been executed in this call.
+
+Return the status given to [`stop_simulation`](@ref), [`succeed`](@ref), or
+[`fail`](@ref) if a rule calls one of them, and `nothing` otherwise. Any other error is
+thrown to the caller.
+"""
+function start_inference(inference::Inference=active_inference(); iterations=nothing)
+    @inference inference begin
+        @inference_trace("--- Start Inference ---")
+        # Propagate a null match from the initial join node, unless an earlier call has
+        # already done so
+        if isempty(inference.initial_join.matches)
+            propagate_match_to_successors(null_match, inference.initial_join)
+        end
+        # Main loop
+        try
+            fired = 0
+            cont = true
+            while cont && (isnothing(iterations) || fired < iterations)
+                cont = false
+                for queue in values(inference.agenda)
+                    isempty(queue) && continue
+                    rule_instance = popfirst!(queue)
+                    inference.cycle += 1
+                    fired += 1
+                    @inference_trace("--- $(inference.cycle): $(rule_instance.rule.name) ---")
+                    @inference_trace("<== $rule_instance")
+                    remove_match(rule_instance.match, rule_instance.rule_node)
+                    apply(rule_instance)
+                    cont = true
+                    break
+                end
+            end
+            return nothing
+        catch e
+            isa(e, StopSimulation) || rethrow()
+            @inference_trace("--- End Inference (status = $(e.status)) ---")
+            return e.status
+        end
+    end
+end
+
+#-------------------------------------------------------------------------------
+#
+# Graph the rule network
+#
+#-------------------------------------------------------------------------------
+
+"""
+    graph_network(filename; title="")
+
+Generate a GraphViz dot file with the given file name to visualize the rule
+network of the current inference, optionally specifying a title for the graph.
+"""
+function graph_network(filename; title="")
+    inference = active_inference()
+    node_table = Set{UInt64}()
+    edge_table = Set{Tuple{UInt64, UInt64}}()
+    open(filename, "w") do f
+        println(f, "digraph G {")
+        if length(title) != 0
+            println(f,"  label=\"$title\";")
+            println(f,"  labelloc=t;")
+            println(f,"  fontsize=24;")
+        end
+        for rule_node in inference.rule_nodes
+            label = "$(rule_node.id): $(rule_node.rule.name)"
+            shape = rule_node.rule.direction === :forward ? "invhouse" : "house"
+            println(f, "  node$(objectid(rule_node)) [shape=$shape, label=\"$label\"];")
+            graph_join_node(f, rule_node.join_node, rule_node, node_table, edge_table)
+        end
+        println(f, "}")
+    end
+end
+
+"Generate dot input for a binding join node."
+function graph_join_node(f, join_node::BindingJoinNode, successor_node::AbstractNode,
+                         node_table::Set{UInt64}, edge_table::Set{Tuple{UInt64, UInt64}})
+    id = objectid(join_node)
+    label = "$(join_node.id): join"
+    if id ∉ node_table
+        if !isnothing(join_node.right)
+            clause = join_node.right.precondition.clause
+            strings = [repr(expr) for expr in clause.join_constraints]
+            label *= "\\n$(join(strings, "\\n"))"
+        end
+        println(f, "  node$id [label=\"$label\"];")
+    end
+    if (id, objectid(successor_node)) ∉ edge_table
+        if join_node.edge_weights[successor_node] == 1
+             println(f, "  node$id -> node$(objectid(successor_node))")
+        else
+            println(f, "  node$id -> node$(objectid(successor_node)) [label = \"$(join_node.edge_weights[successor_node])\"]")
+        end
+        push!(edge_table, (id, objectid(successor_node)))
+    end
+    if !isnothing(join_node.left)
+        graph_join_node(f, join_node.left, join_node, node_table, edge_table)
+    end
+    if !isnothing(join_node.right)
+        graph_match_node(f, join_node.right, join_node, node_table, edge_table)
+    end
+    push!(node_table, id)
+end
+
+"Generate dot input for an existential join node."
+function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::AbstractNode,
+                         node_table::Set{UInt64}, edge_table::Set{Tuple{UInt64, UInt64}})
+    id = objectid(join_node)
+    if id ∉ node_table
+        label = "$(join_node.id): join ($(join_node.existential))"
+        if !isnothing(join_node.right)
+            clause = join_node.right.precondition.clause
+            strings = [repr(expr) for expr in clause.join_constraints]
+            label *= "\\n$(join(strings, "\\n"))"
+        end
+        println(f, "  node$id [label=\"$label\"];")
+    end
+    if (id, objectid(successor_node)) ∉ edge_table
+        println(f, "  node$id -> node$(objectid(successor_node))")
+        push!(edge_table, (id, objectid(successor_node)))
+    end
+    if !isnothing(join_node.left)
+        graph_join_node(f, join_node.left, join_node, node_table, edge_table)
+    end
+    if !isnothing(join_node.right)
+        graph_match_node(f, join_node.right, join_node, node_table, edge_table)
+    end
+    push!(node_table, id)
+end
+
+"Generate dot input for a match node."
+function graph_match_node(f, match_node::MatchNode, successor_node::AbstractNode,
+                          node_table::Set{UInt64}, edge_table::Set{Tuple{UInt64, UInt64}})
+    id = objectid(match_node)
+    if id ∉ node_table
+        precondition = match_node.precondition
+        clause = precondition.clause
+        node_id = match_node.id
+        shape = precondition.goal ? "hexagon" : "box"
+        label = repr(precondition.match_pattern)
+        strings = [repr(expr) for expr in clause.match_constraints]
+        label *= "\\n$(join(strings, "\\n"))"
+        if isnothing(precondition.variable)
+            println(f, "  node$id [shape=$shape, label=\"$node_id: $label\"];")
+        else
+            println(f, "  node$id [shape=$shape, label=\"$node_id: $(precondition.variable) = $label\"];")
+        end
+    end
+    if (id, objectid(successor_node)) ∉ edge_table
+        println(f, "  node$id -> node$(objectid(successor_node))")
+        push!(edge_table, (id, objectid(successor_node)))
+    end
+    push!(node_table, id)
+end

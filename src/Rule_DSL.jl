@@ -273,6 +273,7 @@ Represents a rule in a ruleset.
 - `action::Function`: the function implementing the rule action
 - `priority::Int64`: the rule priority
 - `specificity::Int64`: the specificity measure for the rule
+- `order::Int64`: the position of the rule in its ruleset, starting at 1
 
 # Notes
 - We are storing the ruleset but we haven't needed it for anything so far.
@@ -286,6 +287,7 @@ struct Rule <: AbstractRule
     action::Union{Nothing, Function}
     priority::Int64
     specificity::Int64
+    order::Int64
 end
 
 "Apply the rule action to the arguments."
@@ -306,7 +308,8 @@ function addRule!(name::Symbol,
                 preconditions,
                 action,
                 priority,
-                specificity)
+                specificity,
+                length(ruleset.rules) + 1)
     push!(ruleset.rules, rule)
     return nothing
 end
