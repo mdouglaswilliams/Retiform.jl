@@ -653,4 +653,39 @@ using Test
         @test isempty(ancestors(run_example("nobody")))
         @test isnothing(Rules.current_inference)
     end
+
+    @testset "Towers example" begin
+        # Run the example in its own module, in a temporary folder for the graph it writes.
+        # It solves the puzzle for 6 rings when it is loaded.
+        output = mktempdir() do dir
+            cd(dir) do
+                mktemp(dir) do path, io
+                    redirect_stdout(io) do
+                        Base.include(Module(), joinpath(@__DIR__, "..", "examples",
+                                                        "Towers.jl"))
+                    end
+                    close(io)
+                    read(path, String)
+                end
+            end
+        end
+
+        # Replay the moves, checking that each one follows the rules of the puzzle
+        pegs = Dict("left" => collect(6:-1:1), "middle" => Int[], "right" => Int[])
+        moves = 0
+        legal = true
+        for move in eachmatch(r"Move ring (\d+) from (\w+) to (\w+)", output)
+            ring = parse(Int, move[1])
+            from, to = pegs[move[2]], pegs[move[3]]
+            legal &= !isempty(from) && last(from) == ring &&
+                     (isempty(to) || last(to) > ring)
+            legal || break
+            push!(to, pop!(from))
+            moves += 1
+        end
+        @test legal
+        @test moves == 2^6 - 1
+        @test pegs["right"] == 6:-1:1
+        @test contains(output, "Problem solved")
+    end
 end
