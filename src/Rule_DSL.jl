@@ -171,6 +171,24 @@ function classify_constraint(constraint::Expr, variables::Vector{Symbol})
 end
 
 """
+    constraint_variables(constraint)
+
+Return the variables that `constraint` uses, in the order they first appear.
+"""
+constraint_variables(constraint) = constraint_variables!(Symbol[], constraint)
+
+function constraint_variables!(variables::Vector{Symbol}, expr)
+    if isvariable(expr)
+        union!(variables, [expr])
+    elseif isa(expr, Expr)
+        for arg in expr.args
+            constraint_variables!(variables, arg)
+        end
+    end
+    return variables
+end
+
+"""
     struct Clause
 
 A clause is the parsed information from a single rule precondition.
@@ -431,6 +449,14 @@ function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
     # The variables of an existential pattern are only visible to its own constraints
     isnothing(existential) && union!(action_variables, match_variables)
     join_variables = union(action_variables, match_variables)
+
+    # Constraints can only use the variables of this clause and earlier ones
+    for constraint in constraints
+        unbound = setdiff(constraint_variables(constraint), join_variables)
+        isempty(unbound) ||
+            throw(ArgumentError("Constraint $constraint uses $(join(unbound, ", ")), " *
+                                "which is not bound by this or an earlier clause"))
+    end
 
     # Check constraints in the match node unless they use variables from other clauses
     is_join(constraint) =

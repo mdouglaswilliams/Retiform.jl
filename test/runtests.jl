@@ -317,7 +317,8 @@ using Test
         end
         for clause in (:(_x > 3), :(!p(_x)), :(_x(bob)), :(p(:bob)), :(p(1 + 1)),
                        :(p(_x:true)), :(p(_a < _x < _b)), :(no(p(_x), q(_x))),
-                       :(f = p(_x)), :(pragma(1)), :bob)
+                       :(f = p(_x)), :(pragma(1)), :bob, :(p(_x > _y)),
+                       :(p(_x:(_x < _y))))
             rule = :(Rules.@rule (r, rules) begin
                 $clause
                 =>
@@ -325,6 +326,16 @@ using Test
             end)
             @test expansion_error(rule) isa ArgumentError
         end
+        # A constraint can't use a variable of a later clause, or of an existential one
+        for clauses in ((:(p(_x > _y)), :(q(_y))), (:(no(p(_z))), :(q(_x > _z))))
+            rule = :(Rules.@rule (r, rules) begin
+                $(clauses...)
+                =>
+                nothing
+            end)
+            @test expansion_error(rule) isa ArgumentError
+        end
+
         for clause in (:(p(_x)), :(p(1 + 1)), :(p(:bob)), :bob)
             facts = :(Rules.@facts (f, rules) begin
                 $clause

@@ -64,7 +64,9 @@ An argument can carry a constraint, which must be true for the pattern to match:
 | `_v:(<expression>)` | `_n:(_n % 3 === 0)` | `_v` matches if the Boolean expression is true |
 
 A constraint can use variables bound by earlier preconditions of the same rule, such as
-`ring(_size_1 < _size, _from)`. Inside a constraint, a symbol must be quoted, as in
+`ring(_size_1 < _size, _from)`. It can't use a variable bound by a later precondition, or
+by an earlier `no` or `all` pattern: `@rule` throws an `ArgumentError` if it does. Inside a
+constraint, a symbol must be quoted, as in
 `:right`, since the constraint is ordinary Julia code.
 
 A constraint that only uses its own precondition's variables is checked once for each fact.
