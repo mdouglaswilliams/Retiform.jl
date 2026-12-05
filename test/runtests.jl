@@ -99,4 +99,33 @@ using Test
         @test repr("text/plain", assertion) == "f-1: parent(bob, al)"
         @test_throws ArgumentError Assertion(1, Fact(:parent, (:_x, :al)))
     end
+
+    @testset "Bindings" begin
+        x = Rules.extend(Rules.null_bindings, :_x, 1)
+        xy = Rules.extend(x, :_y, :al)
+        @test isempty(Rules.null_bindings)
+        @test !haskey(x, :_y)
+        @test xy[:_x] == 1
+        @test xy[:_y] == :al
+        @test Set(keys(xy)) == Set([:_x, :_y])
+        @test xy == Rules.extend(Rules.extend(Rules.Bindings(), :_y, :al), :_x, 1)
+        @test_throws KeyError x[:_y]
+        @test_throws ArgumentError Rules.extend(x, :_x, 2)
+    end
+
+    @testset "Matches" begin
+        a = [Assertion(i, Fact(:p, (i,))) for i in 1:3]
+        match(assertions) = Rules.Match(assertions, Rules.null_bindings)
+        for suffix in (a[1:0], a[3:3], a[2:3], a)
+            @test Rules.issuffix(match(suffix), match(a))
+        end
+        for other in (a[1:1], a[1:2], a[[1, 3]])
+            @test !Rules.issuffix(match(other), match(a))
+        end
+        @test !Rules.issuffix(match(a), match(a[2:3]))
+
+        bindings = Rules.extend(Rules.null_bindings, :_x, 1)
+        @test string(Rules.Match(a[1:2], bindings)) == "([f-1, f-2], {_x=>1(Int64)})"
+        @test string(Rules.null_match) == "([], {})"
+    end
 end

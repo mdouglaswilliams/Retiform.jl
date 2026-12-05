@@ -27,5 +27,6 @@ export Assertion
 include("Variable.jl")
 include("Factoid.jl")
 include("Assertion.jl")
+include("Bindings.jl")
 
 end # module Rules
