@@ -58,9 +58,6 @@ function greet()
 
         A Hybrid Rule-Based Inference Engine and Language in Julia
         Rules.jl Version 0.1.0 2026-12-05
-        
-        Dr. Doug Williams, Adam Durkes, Joe Heikoff, Rahaf Alghamdi
-        Rob Jack, Jasmeen Kaur, Thomas Odem, Emma Weffald
         """, color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)
 end
