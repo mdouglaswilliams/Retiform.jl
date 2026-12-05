@@ -198,4 +198,122 @@ using Test
 
         @test_throws ArgumentError unify((:__, :al), (:bob, :al))
     end
+
+    @testset "Rule DSL" begin
+        rules = Rules.Ruleset(:test)
+        small(x) = x < 10
+
+        # Constraints and actions can use local functions and variables.
+        limit = 3
+        Rules.@rule (local_scope, rules, priority = 5 + 5) begin
+            p(_x:small(_x), _y > limit)
+            =>
+            _x + _y + limit
+        end
+        rule = rules.rules[end]
+        precondition = only(rule.preconditions)
+        @test rule.name === :local_scope
+        @test rule.direction === :forward
+        @test rule.priority == 10
+        @test precondition.match_pattern == Pattern(:p, (:_x, :_y))
+        @test [f(1, 4) for f in precondition.match_functions] == [true, true]
+        @test [f(10, 3) for f in precondition.match_functions] == [false, false]
+        @test Rules.apply(rule, [1, 4]) == 8
+
+        # Each form of constraint binds the variable and is checked.
+        Rules.@rule (forms, rules) begin
+            p(_x:_x > 3)
+            p(_x:(_x > 3))
+            p(_x:_x > 3 && _x < 9)
+            p(_x:3 < _x < 9)
+            p(3 < _x)
+            p(3 < _x < 9)
+            p(_x, _x > 3)
+            =>
+            _x
+        end
+        for precondition in rules.rules[end].preconditions
+            @test all(==(:_x), precondition.match_pattern.arguments)
+            f = only(precondition.match_functions)
+            @test f(4)
+            @test !f(3)
+        end
+        @test [Rules.count_operators(only(p.clause.match_constraints))
+               for p in rules.rules[end].preconditions] == [1, 1, 3, 2, 1, 2, 1]
+
+        # Existential variables are not visible to later clauses or the action.
+        Rules.@rule (existential, rules) begin
+            no(p(_x, _z))
+            q(_x)
+            =>
+            _x
+        end
+        @test rules.rules[end].preconditions[1].existential === :no
+        @test rules.rules[end].preconditions[2].clause.join_variables == [:_x]
+        @test Rules.apply(rules.rules[end], [1]) == 1
+
+        # Join functions take the clause's join variables, including its assertion variable.
+        Rules.@rule (joins, rules) begin
+            _f = p(_x)
+            q(_y > _x)
+            r(_z)
+            =>
+            (_f, _x, _y, _z)
+        end
+        precondition = rules.rules[end].preconditions[2]
+        @test precondition.clause.join_variables == [:_f, :_x, :_y]
+        @test isempty(precondition.match_functions)
+        @test only(precondition.join_functions)(nothing, 1, 2)
+        @test Rules.apply(rules.rules[end], [1, 2, 3, 4]) == (1, 2, 3, 4)
+
+        Rules.@rule (backward, rules) begin
+            pragma(priority = 1)
+            pragma(other = :value)
+            g(_x)
+            <=
+            p(_x)
+            q(_x)
+        end
+        rule = rules.rules[end]
+        @test rule.direction === :backward
+        @test [p.goal for p in rule.preconditions] == [true, false, false]
+        @test rule.pragmas == IdDict(:priority => 1, :other => :value)
+        @test isnothing(rule.action)
+
+        Rules.@facts (initial, rules) begin
+            p(bob, "al", 1, -2.5, true)
+            p(bob, _)
+        end
+        @test rules.facts == [Fact(:p, (:bob, "al", 1, -2.5, true)),
+                              Fact(:p, (:bob, nothing))]
+        @test Assertion(1, rules.facts[2]).fact == rules.facts[2]
+
+        # Anything that is not recognized is an error.
+        function expansion_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+        end
+        for clause in (:(_x > 3), :(!p(_x)), :(_x(bob)), :(p(:bob)), :(p(1 + 1)),
+                       :(p(_x:true)), :(p(_a < _x < _b)), :(no(p(_x), q(_x))),
+                       :(f = p(_x)), :(pragma(1)), :bob)
+            rule = :(Rules.@rule (r, rules) begin
+                $clause
+                =>
+                nothing
+            end)
+            @test expansion_error(rule) isa ArgumentError
+        end
+        for clause in (:(p(_x)), :(p(1 + 1)), :(p(:bob)), :bob)
+            facts = :(Rules.@facts (f, rules) begin
+                $clause
+            end)
+            @test expansion_error(facts) isa ArgumentError
+        end
+    end
 end

@@ -30,5 +30,6 @@ include("Assertion.jl")
 include("Bindings.jl")
 include("Counts.jl")
 include("Unify.jl")
+include("Rule_DSL.jl")
 
 end # module Rules

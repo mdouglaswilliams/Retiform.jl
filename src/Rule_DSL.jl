@@ -1,0 +1,563 @@
+#   _______________       ____        _              _ _   |  Julia Rules Engine
+#  /\              \     |  _ \ _   _| | ___  ___   (_) |  |  
+#  \_|  Rules.jl   |     | |_) | | | | |/ _ \/ __|  | | |  |  
+#    |             |     |  _ <| |_| | |  __/\__ \_ | | |  |  M. Douglas Williams
+#    | 1. ________ |     |_| \_\\__,_|_|\___||___(_)/ |_|  |  and other contributors
+#    | 2. ________ |                              |__/     |  
+#    | 3. ________ |                                       |  
+#    |   __________|_                                      |  
+#     \_/____________/                                     |  
+#
+# A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
+#
+# Licensed under the MIT License. See LICENSE.md file in the project root for full license
+# information.
+
+"""
+    const operator_symbols
+
+List of operator symbols. For now we want comparison operators and basic Boolean
+operators. We may want to add other operators later.
+"""
+const operator_symbols =
+    [:(==), :(===), :(!=), :(!==),
+     :(<), :(<=), :(≤),
+     :(>), :(>=), :(≥),
+     :(&&), :(||)
+    ]
+
+"""
+    is_operator(symbol)::Bool
+
+Returns true if `symbol` is an operator.
+"""
+is_operator(symbol)::Bool = symbol in operator_symbols
+
+"""
+    count_operators(::Any)
+
+Returns 0 for non-Expr arguments.
+"""
+count_operators(::Any) = 0
+
+
+"""
+    count_operators(expr::Expr)
+
+Default returns the count of the operators for Expr arguments.
+
+For Exprs found in rule patterns, we are interested in calls and comparisons.
+Calls can either be a constraint function (:(...)), a pattern - including
+existential patterns, or (recursively) a known operator. A compasison is a
+sequence of comparisons.
+"""
+function count_operators(expr::Expr)
+    # Calls
+    if expr.head === :call
+        # Constraint function
+        if expr.args[1] === :(:)
+            # expr.args[2] should be a variable
+            return count_operators(expr.args[3])
+        end
+        # Operator (within a constraint function)
+        if is_operator(expr.args[1])
+            return 1 + sum(count_operators, expr.args)
+        end
+        # Existential pattern
+        if expr.args[1] in [:no, :all]
+            return count_operators(expr.args[2])
+        end
+        # Pattern (probably)
+        return sum(count_operators, expr.args)
+    end
+    # comparisons
+    if expr.head === :comparison
+        # Chained comparisons
+        return (length(expr.args) - 1) ÷ 2 +
+               sum(count_operators, expr.args[1:2:end])
+    end
+    # Boolean operators
+    if expr.head in (:&&, :||)
+        return 1 + sum(count_operators, expr.args)
+    end
+    # All other Exprs
+    return 0
+end
+
+
+"""
+    abstract type AbstractRule
+
+This is the Julia equivalent of a forward declaration of the type Rule. This
+is required because Ruleset and Rule have mutually recursive declarations.
+"""
+abstract type AbstractRule end
+
+"""
+    struct Ruleset
+
+# Fields
+- `name::Union{Symbol, Nothing}`: the name of the ruleset or nothing
+- `rules::Vector{Rule}`: the list of rules in the ruleset
+- `facts::Vector{Fact}`: the list of initial facts in the ruleset
+
+# Notes
+- We now allow unnamed rulesets when name is nothing. We need to make sure this
+doesn't affect any functionality, particularly any trace data.
+"""
+struct Ruleset
+    name::Union{Symbol, Nothing}
+    rules::Vector{AbstractRule}
+    facts::Vector{Fact}
+end
+
+"""
+    Ruleset()
+
+Return a new unnamed Ruleset that is initially empty.
+"""
+Ruleset() = Ruleset(nothing, Vector{AbstractRule}[], Vector{Fact}[])
+
+"""
+    Ruleset(name::Symbol)
+
+Return a new Ruleset with the given `name` that is initially empty.
+"""
+Ruleset(name::Symbol) = Ruleset(name, Vector{AbstractRule}[], Vector{Fact}[])
+
+# We may want to move this
+
+"""
+Enumeration of constraint classifications
+
+    NO_VARIABLES = 1
+    LOCAL_VARIABLES = 2
+    GLOBAL_VARIABLES = 3
+
+The constraint classification is used to determine whether to check the
+constraint in the match node (`LOCAL_VARIABLES`) or the join node
+(`GLOBAL_VARIABLES`). `NO_VARIABLES` is the trivial case.
+"""
+@enum ConstraintClassification begin
+    NO_VARIABLES = 1
+    LOCAL_VARIABLES = 2
+    GLOBAL_VARIABLES = 3
+end
+
+"""
+    classify_constraint(constraint::Expr, variables::Vector{Symbol})
+
+Returns the constraint classification of `constraint` given a list of local
+variables. NO_VARIABLES is only returned if the constraint expression does not
+contain any variables.
+"""
+function classify_constraint(constraint::Expr, variables::Vector{Symbol})
+    classification = NO_VARIABLES
+    for arg in constraint.args
+        if isvariable(arg)
+            classification = max(classification,
+                                 arg ∈ variables ? LOCAL_VARIABLES
+                                                 : GLOBAL_VARIABLES)
+        elseif isa(arg, Expr)
+            classification = max(classification,
+                                 classify_constraint(arg, variables))
+        end
+    end
+    return classification
+end
+
+"""
+    struct Clause
+
+A clause is the parsed information from a single rule precondition.
+
+# Fields
+- `goal`::Bool: true if this is a goal clause
+- `variable::Union{Symbol, Nothing}`: assertion variable or nothing
+- `existential::Union{Symbol, Nothing}`: existential symbol or nothing
+- `pattern::Pattern`: full pattern
+- `match_pattern::Pattern`: match pattern for unification
+- `match_variables::Vector{Symbol}`: variables in match pattern
+- `match_constraints::Vector{Expr}`: match constraints
+- `match_functions::Vector{Expr}`: functions implementing match constraints
+- `join_variables::Vector{Symbol}`: cumulative variables
+- `join_constraints::Vector{Expr}`: join constraints
+- `join_functions::Vector{Expr}`: functions implementing join constraints
+- `action_variables`: arguments for the action function
+"""
+struct Clause
+    goal::Bool
+    variable::Union{Symbol, Nothing}
+    existential::Union{Symbol, Nothing}
+    pattern::Pattern
+    match_pattern::Pattern
+    match_variables::Vector{Symbol}
+    match_constraints::Vector{Expr}
+    match_functions::Vector{Expr}
+    join_variables::Vector{Symbol}
+    join_constraints::Vector{Expr}
+    join_functions::Vector{Expr}
+    action_variables::Vector{Symbol}
+end
+
+"""
+    struct Precondition
+
+A precondition is a compiled rule precondition including constraint functions.
+
+# Fields
+- `clause::Clause`: the clause specifying the precondition
+- `variable::Union{Symbol, Nothing}`: the assertion variable or nothing
+- `existential::Union{Symbol, Nothing}`: the existential identifier or nothing
+- `match_pattern::Pattern`: the extracted match pattern for the precondition
+- `match_functions::Vector{Function}`: the constraint functions for the match node
+- `join_functions::Vector{Function}`: the constraint function for the join node
+"""
+struct Precondition
+    clause::Clause
+    goal::Bool
+    variable::Union{Symbol, Nothing}
+    existential::Union{Symbol, Nothing}
+    match_pattern::Pattern
+    match_functions::Vector{Function}
+    join_functions::Vector{Function}
+end
+
+"Combine `clause` with its compiled constraint functions."
+Precondition(clause::Clause, match_functions, join_functions) =
+    Precondition(clause, clause.goal, clause.variable, clause.existential,
+                 clause.match_pattern, match_functions, join_functions)
+
+function compute_specificity(preconditions::Vector{Precondition})
+    n_operators = 0
+    symbol_set = Set(Symbol[])
+    for precondition in preconditions
+        clause = precondition.clause
+        union!(symbol_set, clause.match_variables)
+        union!(symbol_set, clause.join_variables)
+        n_operators += sum(count_operators, clause.match_constraints, init=0)
+        n_operators += sum(count_operators, clause.join_constraints, init=0)
+    end
+    return length(preconditions) + n_operators + length(symbol_set)
+end
+
+"""
+    struct Rule
+
+Represents a rule in a ruleset.
+
+# Fields
+- `name::Symbol`: the name of the rule
+- `ruleset::Ruleset`: the ruleset the rule is part of
+- `direction::Symbol`: one of :forward or :backward
+- `pragmas::IdDict{Symbol, Any}`: a dictionary of rule pragmas
+- `preconditions::Vector{Precondition}`: a list of the rule preconditions
+- `action::Function`: the function implementing the rule action
+- `priority::Int64`: the rule priority
+- `specificity::Int64`: the specificity measure for the rule
+
+# Notes
+- We are storing the ruleset but we haven't needed it for anything so far.
+"""
+struct Rule <: AbstractRule
+    name::Symbol
+    ruleset::Ruleset
+    direction::Symbol
+    pragmas::IdDict{Symbol, Any}
+    preconditions::Vector{Precondition}
+    action::Union{Nothing, Function}
+    priority::Int64
+    specificity::Int64
+end
+
+"Apply the rule action to the arguments."
+apply(rule::Rule, args::Vector) = rule.action(args...)
+
+"Add a rule to a ruleset."
+function addRule!(name::Symbol,
+                  ruleset::Ruleset,
+                  pragmas::IdDict{Symbol, Any},
+                  preconditions::Vector{Precondition},
+                  action::Union{Nothing, Function})
+    priority = get(pragmas, :priority, 0)
+    specificity = compute_specificity(preconditions)
+    rule = Rule(name,
+                ruleset,
+                length(preconditions) > 0 && preconditions[1].goal ? :backward : :forward,
+                pragmas,
+                preconditions,
+                action,
+                priority,
+                specificity)
+    push!(ruleset.rules, rule)
+    return nothing
+end
+
+# Parsing
+
+"""
+    split_constraint(expr)
+
+Split `<variable>:<constraint>` into its variable and constraint, or return `nothing` if
+`expr` does not have that form.
+
+A colon binds more tightly than a comparison, so `_x:_x > 3` is parsed as `(_x:_x) > 3`. The
+colon is therefore found in the leftmost operand.
+"""
+split_constraint(::Any) = nothing
+function split_constraint(expr::Expr)
+    if expr.head === :call && expr.args[1] === :(:)
+        length(expr.args) == 3 && isvariable(expr.args[2]) || return nothing
+        return (expr.args[2], expr.args[3])
+    elseif expr.head === :call && length(expr.args) == 3 &&
+           isa(expr.args[1], Symbol) && Base.isoperator(expr.args[1])
+        ndx = 2
+    elseif expr.head in (:comparison, :&&, :||)
+        ndx = 1
+    else
+        return nothing
+    end
+    split = split_constraint(expr.args[ndx])
+    isnothing(split) && return nothing
+    variable, operand = split
+    constraint = copy(expr)
+    constraint.args[ndx] = operand
+    return (variable, constraint)
+end
+
+"""
+    parse_argument(arg)
+
+Return the match argument and the constraint, or `nothing`, for a pattern argument.
+"""
+function parse_argument(arg)
+    isa(arg, Union{Number, String, Symbol}) && return (arg, nothing)
+    # <variable>:<constraint>
+    split = split_constraint(arg)
+    if !isnothing(split)
+        isa(split[2], Expr) ||
+            throw(ArgumentError("Constraint must be an expression, given $arg"))
+        return split
+    end
+    # A comparison constrains its first operand, or else its only variable
+    operands = Any[]
+    if isa(arg, Expr) && arg.head === :call && length(arg.args) == 3 &&
+       is_operator(arg.args[1])
+        isvariable(arg.args[2]) && return (arg.args[2], arg)
+        operands = arg.args[2:3]
+    elseif isa(arg, Expr) && arg.head === :comparison
+        operands = arg.args[1:2:end]
+    end
+    variables = filter(isvariable, operands)
+    length(variables) == 1 && return (variables[1], arg)
+    throw(ArgumentError("Unknown pattern argument $arg"))
+end
+
+"Return the full pattern for `expr`, whose arguments may include constraints."
+function parse_pattern(expr)
+    isa(expr, Expr) && expr.head === :call &&
+        isa(expr.args[1], Symbol) && Base.isidentifier(expr.args[1]) ||
+        throw(ArgumentError("Expected a pattern, given $expr"))
+    return Pattern(expr.args[1], Tuple(expr.args[2:end]))
+end
+
+"Return the symbol and value expression for a pragma, `<symbol> = <value>`."
+function parse_pragma(expr)
+    isa(expr, Expr) && expr.head in (:(=), :kw) && isa(expr.args[1], Symbol) ||
+        throw(ArgumentError("Malformed pragma, given $expr"))
+    return expr.args[1] => expr.args[2]
+end
+
+"""
+    parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
+
+Return the `Clause` for a rule precondition. Its variables are added to `action_variables`,
+the cumulative arguments for the action function, unless it is existential.
+"""
+function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
+    variable = nothing
+    existential = nothing
+    if isa(expr, Expr) && expr.head === :call && expr.args[1] in (:no, :all)
+        # <existential>(<pattern>)
+        length(expr.args) == 2 ||
+            throw(ArgumentError("Expected one pattern in $expr"))
+        existential = expr.args[1]
+        pattern = parse_pattern(expr.args[2])
+    elseif isa(expr, Expr) && expr.head === :(=)
+        # <variable> = <pattern>
+        variable = expr.args[1]
+        isvariable(variable) ||
+            throw(ArgumentError("Expected a variable such as _x, given $variable"))
+        pattern = parse_pattern(expr.args[2])
+    else
+        # <pattern>
+        pattern = parse_pattern(expr)
+    end
+
+    # Separate the match pattern from the constraints
+    match_variables = isnothing(variable) ? Symbol[] : Symbol[variable]
+    match_arguments = Any[]
+    constraints = Expr[]
+    for arg in pattern.arguments
+        match_argument, constraint = parse_argument(arg)
+        push!(match_arguments, match_argument)
+        isvariable(match_argument) && union!(match_variables, [match_argument])
+        isnothing(constraint) || push!(constraints, constraint)
+    end
+    match_pattern = Pattern(pattern.predicate, Tuple(match_arguments))
+    ispattern(match_pattern) || throw(ArgumentError("Malformed pattern $expr"))
+
+    # The variables of an existential pattern are only visible to its own constraints
+    isnothing(existential) && union!(action_variables, match_variables)
+    join_variables = union(action_variables, match_variables)
+
+    # Check constraints in the match node unless they use variables from other clauses
+    is_join(constraint) =
+        classify_constraint(constraint, match_variables) === GLOBAL_VARIABLES
+    constraint_function(variables, constraint) =
+        Expr(:->, Expr(:tuple, variables...), Expr(:block, constraint))
+    match_constraints = filter(!is_join, constraints)
+    join_constraints = filter(is_join, constraints)
+    return Clause(goal,
+                  variable,
+                  existential,
+                  pattern,
+                  match_pattern,
+                  match_variables,
+                  match_constraints,
+                  Expr[constraint_function(match_variables, c) for c in match_constraints],
+                  join_variables,
+                  join_constraints,
+                  Expr[constraint_function(join_variables, c) for c in join_constraints],
+                  action_variables)
+end
+
+"""
+    @rule (<rule name>, <ruleset> [, <symbol> = <value>...]) begin
+        <precondition>...
+      =>
+        <action>...
+    end
+
+Define a rule.
+
+# Fields
+- <rule name>: the name of the rule (not evaluated)
+- <ruleset>: the ruleset to which to add the rule (evaluated)
+- <symbol> = <value>: a pragma, such as `priority = 10` (the value is evaluated)
+- <precondition>...: the precondition patterns for the rule
+- <action>...: the actions for the rule
+
+# Clauses
+- pragma(<symbol> = <value>)
+- <existential>(<pattern>)
+- <variable> = <pattern>
+- <pattern>
+
+# Pattern arguments
+- constant - a number, string, or symbol, which matches itself
+- wildcard - matches anything without binding
+- variable - matches anything with binding
+- variable:<boolean expression> - matches anything with binding if the
+  <boolean expression> is true
+- comparison - short for variable:<comparison>, such as `_x > 3` or `1 < _x < 5`
+
+Boolean expressions and actions are evaluated where the rule is defined.
+"""
+macro rule(spec, body)
+    # Spec is (<rule name>, <ruleset> [, <symbol> = <value> ...])
+    isa(spec, Expr) && spec.head === :tuple && length(spec.args) >= 2 ||
+        throw(ArgumentError("Rule spec must be (<rule name>, <ruleset>), given $spec"))
+    isa(spec.args[1], Symbol) ||
+        throw(ArgumentError("Rule name must be a symbol, given $(spec.args[1])"))
+    rule_name = QuoteNode(spec.args[1]) # quote the rule name
+    ruleset = spec.args[2] # we will evaluate the ruleset
+    pragmas = Pair{Symbol, Any}[parse_pragma(pragma) for pragma in spec.args[3:end]]
+
+    # Find delimiting arrows
+    ndx_1 = findfirst(clause -> clause === :(<=), body.args)
+    ndx_2 = findfirst(clause -> clause === :(=>), body.args)
+    if isnothing(ndx_1) && isnothing(ndx_2)
+        throw(ArgumentError("Neither <= nor => found in clauses"))
+    end
+
+    # Process pragmas and preconditions
+    clauses = Clause[]
+    action_variables = Symbol[]
+    end_1 = isnothing(ndx_2) ? length(body.args) : ndx_2 - 1
+    for (ndx, clause) in enumerate(body.args[1:end_1])
+        (isa(clause, LineNumberNode) || clause === :(<=)) && continue
+        if isa(clause, Expr) && clause.head === :call && clause.args[1] === :pragma
+            append!(pragmas, map(parse_pragma, clause.args[2:end]))
+        else
+            goal = !isnothing(ndx_1) && ndx < ndx_1
+            push!(clauses, parse_clause(clause, goal, action_variables))
+        end
+    end
+
+    # Build the action function
+    action = isnothing(ndx_2) ? nothing :
+             Expr(:->, Expr(:tuple, action_variables...),
+                  Expr(:block, body.args[ndx_2 + 1:end]...))
+
+    # Return code to add the rule to the ruleset. The caller's code is escaped so that it is
+    # evaluated where the rule is defined.
+    pragma_pairs = [:($(QuoteNode(symbol)) => $(esc(value))) for (symbol, value) in pragmas]
+    preconditions = [:(Precondition($clause,
+                                    Function[$(map(esc, clause.match_functions)...)],
+                                    Function[$(map(esc, clause.join_functions)...)]))
+                     for clause in clauses]
+    quote
+        addRule!($rule_name,
+                 $(esc(ruleset)),
+                 IdDict{Symbol, Any}(Pair{Symbol, Any}[$(pragma_pairs...)]),
+                 Precondition[$(preconditions...)],
+                 $(esc(action)))
+    end
+end
+
+"Add a list of facts to the initial facts for a ruleset."
+function addFacts!(ruleset::Ruleset,
+                   name::Symbol,
+                   facts::Vector{Fact})
+    append!(ruleset.facts, facts)
+end
+
+"""
+    @facts (<name>, <ruleset>) begin
+        <fact>...
+    end
+
+Specify a list of initial facts that are asserted when the ruleset is activated.
+
+# Fields
+- <name>: the name of the set of facts, which is currently unused
+  (not evaluated)
+- <ruleset>: the ruleset to which to add the rule (evaluated)
+- <fact>...: the initial facts (not evaluated)
+
+# Notes
+- A wildcard (_) in a fact is replaced with nothing and is used to signify that
+  a field in a fact has no value
+"""
+macro facts(spec, body)
+    # Spec is (<name>, <ruleset>)
+    name = QuoteNode(spec.args[1]) # quote the name
+    ruleset = spec.args[2] # we'll evaluate the ruleset
+    facts = Fact[]
+    for clause in body.args
+        # Ignore LineNumberNode instances in clauses
+        isa(clause, LineNumberNode) && continue
+        pattern = parse_pattern(clause)
+        fact = Fact(pattern.predicate,
+                    map(arg -> iswildcard(arg) ? nothing : arg, pattern.arguments))
+        isfact(fact) || throw(ArgumentError("Malformed fact $clause"))
+        push!(facts, fact)
+    end
+    # Generate addFacts! call
+    quote
+        addFacts!($(esc(ruleset)),
+                  $name,
+                  $facts)
+    end
+end
