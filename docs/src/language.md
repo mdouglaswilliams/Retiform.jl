@@ -76,7 +76,8 @@ One that uses earlier variables is checked when the preconditions are joined.
 A constraint must return `true` or `false`. If it throws an error instead, as `_n % 3`
 does when `_n` is a symbol, the engine takes it to be false and finishes what it was
 doing. It then throws a [`ConstraintError`](@ref) that holds the original error. If the
-engine was asserting a fact, the fact is retracted first, so working memory is as it was.
+engine was asserting a fact, it undoes the assertion first, so working memory and the
+agenda are as they were.
 
 ## Rules
 

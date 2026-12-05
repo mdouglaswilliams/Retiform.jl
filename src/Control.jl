@@ -30,7 +30,7 @@ An error thrown by a rule's constraint while the engine was matching facts.
 
 The engine takes the constraint to be false, so that the rule network stays consistent,
 and finishes what it was doing. It then throws a `ConstraintError`. If it was asserting a
-fact, it first retracts it again, so the fact is not in working memory.
+fact, it first undoes the assertion, so working memory and the agenda are as they were.
 
 # Fields
 - `context::String`: what the engine was doing
@@ -108,8 +108,16 @@ inference - because assert(::Fact) would have returned the existing assertion.
 
 1. Trace ">>> f-<sequence?: <fact>"
 2. Add assertion to assertion indexes
-3. Propagate match to match nodes for the predicate
-4. If a constraint threw an error, remove the assertion and throw a ConstraintError
+3. Propagate match to match nodes for the predicate, logging the agenda changes
+4. If a constraint threw an error:
+   a. Remove the assertion
+   b. Undo the logged agenda changes, which include those made by removing it
+   c. Throw a ConstraintError
+
+Removing the assertion leaves the rule network as it was, but not necessarily the agenda:
+a rule instance that was removed and added again would move, and one whose rule has
+already run, and whose match the assertion withdrew, would be added again. Undoing the
+logged changes puts the agenda back as it was.
 """
 function assert(assertion::Assertion)::Assertion
     # Trace assertion
@@ -118,16 +126,27 @@ function assert(assertion::Assertion)::Assertion
     inference = active_inference()
     inference.working_memory[assertion.seq] = assertion
     inference.assertion_index[assertion.fact] = assertion
-    # Propagate match to match nodes for the predicate
-    for match_node in get(inference.match_index,
-                          assertion.fact.predicate,
-                          MatchNode[])
-        match_assertion(match_node, assertion)
-    end
-    # If a constraint threw an error, remove the assertion and throw it
-    if !isnothing(inference.constraint_error)
-        remove_assertion(assertion)
-        throw_constraint_error("while asserting $(assertion.fact), so it was not asserted")
+    # Propagate match to match nodes for the predicate, logging the agenda changes
+    log = AgendaChange[]
+    next_instance_seq = inference.next_instance_seq
+    inference.agenda_log = log
+    try
+        for match_node in get(inference.match_index,
+                              assertion.fact.predicate,
+                              MatchNode[])
+            match_assertion(match_node, assertion)
+        end
+        # If a constraint threw an error, undo the assertion and throw it
+        if !isnothing(inference.constraint_error)
+            remove_assertion(assertion)
+            inference.agenda_log = nothing
+            undo_agenda_changes!(inference, log)
+            inference.next_instance_seq = next_instance_seq
+            throw_constraint_error("while asserting $(assertion.fact), so it was not " *
+                                   "asserted")
+        end
+    finally
+        inference.agenda_log = nothing
     end
     return assertion
 end
@@ -1216,6 +1235,36 @@ function agenda_add!(rule_instance::RuleInstance, func::Function)
             i -= 1
         end
     end
+    log_agenda_change(:add, priority, i, rule_instance)
+end
+
+"Add a change to the agenda log of the current inference, if it is logging changes."
+function log_agenda_change(op::Symbol, priority::Int64, index::Int64,
+                           rule_instance::RuleInstance)
+    log = active_inference().agenda_log
+    isnothing(log) || push!(log, (op, priority, index, rule_instance))
+    return nothing
+end
+
+"""
+    undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
+
+Undo the agenda changes in `log`, newest first, and the rule node matches that go with
+them. This puts every rule instance back where it was, and removes any that were added.
+"""
+function undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
+    for (op, priority, index, rule_instance) in Iterators.reverse(log)
+        queue = inference.agenda[priority]
+        if op === :add
+            queue[index] === rule_instance || error("agenda log does not match the agenda")
+            deleteat!(queue, index)
+            remove_match(rule_instance.match, rule_instance.rule_node)
+        else
+            insert!(queue, index, rule_instance)
+            add_match(rule_instance.match, rule_instance.rule_node)
+        end
+    end
+    return nothing
 end
 
 """
@@ -1246,6 +1295,7 @@ function agenda_remove!(rule::Rule, match::Match)
     @inference_trace("<== $rule_instance")
     # Delete the rule instance
     deleteat!(queue, ndx)
+    log_agenda_change(:remove, rule.priority, ndx, rule_instance)
 end
 
 """

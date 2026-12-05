@@ -14,6 +14,15 @@
 # information.
 
 """
+    AgendaChange
+
+A change to the agenda: `(:add, priority, index, rule_instance)` when a rule instance was
+added at `index` in the queue for `priority`, or `(:remove, priority, index,
+rule_instance)` when it was removed from there.
+"""
+const AgendaChange = Tuple{Symbol, Int64, Int64, RuleInstance}
+
+"""
     Inference()
 
 An inference instance represents the state of an inference: its working memory, its rule
@@ -41,6 +50,9 @@ network, and its agenda of rule instances.
 - `constraint_error::Union{Nothing, Tuple{Any, Any}}`: the first exception thrown by a
   constraint while matching, and its backtrace, until it is thrown as a
   [`ConstraintError`](@ref) (nothing)
+- `agenda_log::Union{Nothing, Vector{AgendaChange}}`: the changes made to the agenda while
+  a fact is asserted, so they can be undone if the assertion fails, or nothing when they
+  are not being logged (nothing)
 
 You should generally use the [`@inference`](@ref) macro to create a new inference.
 """
@@ -61,6 +73,7 @@ mutable struct Inference
     cycle::Int64
     next_instance_seq::Int64
     constraint_error::Union{Nothing, Tuple{Any, Any}}
+    agenda_log::Union{Nothing, Vector{AgendaChange}}
     Inference() = new(false,
                       1,
                       OrderedDict{Int64, Assertion}(),
@@ -82,6 +95,7 @@ mutable struct Inference
                       UInt16(1),
                       0,
                       1,
+                      nothing,
                       nothing)
 end
 

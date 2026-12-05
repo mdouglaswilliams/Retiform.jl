@@ -831,6 +831,45 @@ using Test
             @test inference.cycle == 2 # number and unblocked
         end
 
+        # Undoing a failed assertion puts the agenda back as it was: rule instances keep
+        # their places, and a rule that has already run is not added again
+        fired = Any[]
+        rules = Rules.Ruleset(:undo)
+        Rules.@rule (unblocked, rules) begin
+            n(_x)
+            no(blocked(_))
+            =>
+            push!(fired, _x)
+        end
+        Rules.@rule (even, rules) begin
+            blocked(_y:(_y % 2 == 0))
+            =>
+            nothing
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.start_inference()
+            Rules.@posit n(1)
+            Rules.start_inference()
+            @test fired == [1]
+            Rules.@posit n(2)
+            Rules.@posit n(3)
+            agenda() = string.(only(values(inference.agenda)))
+            before = agenda()
+            @test length(before) == 2
+            matches = Set(first(inference.rule_nodes).matches)
+            seq = inference.next_instance_seq
+            # blocked(foo) blocks every instance, then even's constraint throws
+            @test_throws Rules.ConstraintError Rules.@posit blocked(foo)
+            @test agenda() == before
+            @test Set(first(inference.rule_nodes).matches) == matches # in any order
+            @test inference.next_instance_seq == seq
+            @test isnothing(inference.agenda_log)
+            Rules.start_inference()
+            @test fired == [1, 3, 2]
+        end
+
         # Rules whose constraints are written the same way, but use different values, do
         # not share a match node
         fired = Any[]
