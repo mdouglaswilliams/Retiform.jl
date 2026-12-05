@@ -49,11 +49,27 @@ struct Fact <: Factoid
     arguments::Tuple
 end
 
+"""
+    samearguments(op, x::Tuple, y::Tuple)
+
+Return `true` if `x` and `y` have the same length and each pair of arguments is equal by
+`op`, `==` or `isequal`. Unlike in Julia, `true` and `false` are not equal to `1` and `0`.
+"""
+function samearguments(op, x::Tuple, y::Tuple)
+    length(x) == length(y) || return false
+    for (x_i, y_i) in zip(x, y)
+        op(x_i, y_i) && isa(x_i, Bool) == isa(y_i, Bool) || return false
+    end
+    return true
+end
+
 # Compare facts by value, otherwise === is used. Sets and dictionaries use isequal, which
-# must agree with hash; it differs from == for NaN and signed zeros.
-Base.:(==)(x::Fact, y::Fact) = x.predicate == y.predicate && x.arguments == y.arguments
+# must agree with hash; it differs from == for NaN and signed zeros. Hashes may still
+# collide for true and 1, which is allowed.
+Base.:(==)(x::Fact, y::Fact) = x.predicate == y.predicate &&
+                               samearguments(==, x.arguments, y.arguments)
 Base.isequal(x::Fact, y::Fact) = x.predicate == y.predicate &&
-                                 isequal(x.arguments, y.arguments)
+                                 samearguments(isequal, x.arguments, y.arguments)
 Base.hash(x::Fact, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Fact, h)))
 
 """
@@ -107,19 +123,11 @@ struct Pattern <: Factoid
     arguments::Tuple
 end
 
-# Required to test patterns for equality, otherwise === is used.
-function Base.:(==)(x::Pattern, y::Pattern)
-    x.predicate == y.predicate || return false
-    length(x.arguments) == length(y.arguments) || return false
-    for (x_i, y_i) in zip(x.arguments, y.arguments)
-        x_i == y_i || return false
-    end
-    return true
-end
-
-# As for facts, isequal must agree with hash.
+# Compare patterns by value, as for facts, otherwise === is used.
+Base.:(==)(x::Pattern, y::Pattern) = x.predicate == y.predicate &&
+                                     samearguments(==, x.arguments, y.arguments)
 Base.isequal(x::Pattern, y::Pattern) = x.predicate == y.predicate &&
-                                       isequal(x.arguments, y.arguments)
+                                       samearguments(isequal, x.arguments, y.arguments)
 Base.hash(x::Pattern, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Pattern, h)))
 
 """

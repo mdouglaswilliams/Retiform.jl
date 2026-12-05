@@ -72,6 +72,14 @@ using Test
         @test T(:p, (1,)) != T(:p, (1, 2))
         @test T(:p, (:a,)) != T(:p, ("a",))
 
+        # Unlike in Julia, true and false are not the same as 1 and 0.
+        for (x, y) in ((true, 1), (false, 0), (true, 1.0))
+            @test T(:p, (x,)) != T(:p, (y,))
+            @test !isequal(T(:p, (x,)), T(:p, (y,)))
+            @test length(Set([T(:p, (x,)), T(:p, (y,))])) == 2
+        end
+        @test T(:p, (true,)) == T(:p, (true,))
+
         # As for plain floats, isequal and hash distinguish signed zeros and unify NaNs.
         @test T(:p, (0.0,)) == T(:p, (-0.0,))
         @test !isequal(T(:p, (0.0,)), T(:p, (-0.0,)))
@@ -562,6 +570,28 @@ using Test
             @test facts(Rules.active_inference()) == Set([F(:p, 2)])
             @test b.fact == F(:p, 2)
             @test (@test_logs Rules.@posit(p(2))) === b
+        end
+
+        # true and 1 are different facts, and patterns for them have their own match nodes
+        fired = Symbol[]
+        rules = Rules.Ruleset(:bool)
+        Rules.@rule (one, rules) begin
+            p(1)
+            =>
+            push!(fired, :one)
+        end
+        Rules.@rule (truth, rules) begin
+            p(true)
+            =>
+            push!(fired, :truth)
+        end
+        Rules.@inference begin
+            Rules.activate(rules)
+            one = Rules.@posit p(1)
+            @test Rules.@posit(p(true)) !== one
+            @test facts(Rules.active_inference()) == Set([F(:p, 1), F(:p, true)])
+            Rules.start_inference()
+            @test sort(fired) == [:one, :truth]
         end
 
         # Stopping, and errors in actions
