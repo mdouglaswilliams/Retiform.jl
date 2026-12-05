@@ -20,6 +20,8 @@ A hybrid forward and backward chaining rule-based inference engine and language 
 """
 module Rules
 
+using OrderedCollections: OrderedSet
+
 export iswildcard, isdunderwildcard, isvariable
 export Factoid, Fact, Pattern, isfact, ispattern
 export Assertion
@@ -31,5 +33,6 @@ include("Bindings.jl")
 include("Counts.jl")
 include("Unify.jl")
 include("Rule_DSL.jl")
+include("Network.jl")
 
 end # module Rules

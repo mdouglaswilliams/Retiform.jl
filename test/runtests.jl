@@ -316,4 +316,58 @@ using Test
             @test expansion_error(facts) isa ArgumentError
         end
     end
+
+    @testset "Network" begin
+        rules = Rules.Ruleset(:network)
+        Rules.@rule (r, rules) begin
+            p(_x > 1)
+            =>
+            _x
+        end
+        rule = only(rules.rules)
+        precondition = only(rule.preconditions)
+        match(i) = Rules.Match([Assertion(i, Fact(:p, (i,)))],
+                               Rules.extend(Rules.null_bindings, :_x, i))
+        matches() = Rules.OrderedSet{Rules.Match}()
+        nodes() = Rules.AbstractNode[]
+        weights() = Dict{Rules.AbstractNode, Int64}()
+
+        match_node = Rules.MatchNode("m1", nodes(), matches(), precondition,
+                                     precondition.match_functions, Ref(0))
+        join_node = Rules.BindingJoinNode("j1", nodes(), matches(), nothing, match_node,
+                                          Function[], weights())
+        existential_node = Rules.ExistentialJoinNode("e1", nodes(), matches(), join_node,
+                                                     match_node, Function[], weights(),
+                                                     :no, Rules.Counts())
+        rule_node = Rules.RuleNode("r1", nodes(), matches(), join_node, rule)
+
+        Rules.link_nodes(match_node, join_node)
+        Rules.link_nodes(join_node, rule_node)
+        @test only(match_node.successors) === join_node
+        @test only(join_node.successors) === rule_node
+
+        # Matches are kept once each, in the order they were added, and are removed by value.
+        for i in (3, 1, 3, 2)
+            Rules.add_match(match(i), match_node)
+        end
+        @test collect(match_node.matches) == [match(3), match(1), match(2)]
+        Rules.remove_match(match(1), match_node)
+        Rules.remove_match(match(4), match_node)
+        @test collect(match_node.matches) == [match(3), match(2)]
+
+        match_node.n[] += 1
+        @test sprint(Rules.print_node, match_node) ==
+              "Match node: m1\n  n = 1\n  Matches:\n" *
+              "    1: ([f-3], {_x=>3(Int64)})\n    2: ([f-2], {_x=>2(Int64)})\n"
+        @test sprint(Rules.print_node, join_node) == "Binding join node: j1\n"
+        Rules.add_match(match(2), existential_node)
+        Rules.increment!(existential_node.counts, match(2))
+        @test sprint(Rules.print_node, existential_node) ==
+              "Existential join node: e1\n  Matches:\n    1: ([f-2], {_x=>2(Int64)})\n" *
+              "  Counts:\n    ([f-2], {_x=>2(Int64)}): 1\n"
+        @test sprint(Rules.print_node, rule_node) == "Rule node: r1\n"
+
+        instance = Rules.RuleInstance(rule_node, rule.priority, 7, rule, match(2))
+        @test string(instance) == "r(0:7): ([f-2], {_x=>2(Int64)})"
+    end
 end

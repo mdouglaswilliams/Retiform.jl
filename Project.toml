@@ -1,9 +1,13 @@
 name = "Rules"
 uuid = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
-authors = ["M. Douglas Williams <m.douglas.williams@gmail.com>", "and other contributors"]
 version = "0.1.0"
+authors = ["M. Douglas Williams <m.douglas.williams@gmail.com>", "and other contributors"]
+
+[deps]
+OrderedCollections = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
 
 [compat]
+OrderedCollections = "2"
 julia = "1.10"
 
 [extras]
