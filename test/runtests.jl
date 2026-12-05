@@ -675,6 +675,42 @@ using Test
             @test occursin("R2: first", dot)
         end
 
+        # :depth runs the newest rule instance first, and :breadth the oldest, including
+        # instances added in the same cycle
+        rules = Rules.Ruleset(:recency)
+        Rules.@rule (x, rules) begin
+            p(_x)
+            =>
+            push!(fired, (:x, _x))
+        end
+        Rules.@rule (y, rules) begin
+            p(_x)
+            q()
+            =>
+            push!(fired, (:y, _x))
+        end
+        Rules.@rule (z, rules) begin
+            r()
+            =>
+            Rules.@posit p(1)
+            Rules.@posit p(2)
+        end
+        for (strategy, expected) in ((:depth, [(:y, 2), (:x, 2), (:y, 1), (:x, 1)]),
+                                     (:breadth, [(:x, 1), (:y, 1), (:x, 2), (:y, 2)]))
+            # Asserted before the inference starts, or by a rule
+            for start in ([F(:p, 1), F(:p, 2)], [F(:r)])
+                fired = Any[]
+                Rules.@inference begin
+                    Rules.set_inference_strategy!(strategy)
+                    Rules.activate(rules)
+                    Rules.@posit q()
+                    foreach(Rules.assert, start)
+                    Rules.start_inference()
+                end
+                @test fired == expected
+            end
+        end
+
         # Quotes and backslashes in labels are escaped
         rules = Rules.Ruleset(:quotes)
         Rules.@rule (quoted, rules) begin
@@ -915,17 +951,18 @@ using Test
 
         output = run_example("penelope")
         @test contains(output, "Find ancestors using depth strategy.")
+        # The depth strategy follows the newest request, for the father, first
         @test ancestors(output) == [
             "jessica is an ancestor via penelope",
             "jeremy is an ancestor via penelope",
-            "mary_elizabeth is an ancestor via jessica",
-            "homer is an ancestor via jessica",
-            "stephanie is an ancestor via homer",
             "jenny is an ancestor via jeremy",
             "steven is an ancestor via jeremy",
             "loree is an ancestor via steven",
             "john is an ancestor via steven",
-            "jason is an ancestor via loree"]
+            "jason is an ancestor via loree",
+            "mary_elizabeth is an ancestor via jessica",
+            "homer is an ancestor via jessica",
+            "stephanie is an ancestor via homer"]
         @test isempty(ancestors(run_example("nobody")))
         @test isnothing(Rules.current_inference)
     end

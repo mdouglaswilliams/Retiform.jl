@@ -129,17 +129,17 @@ julia> @inference begin
 >>> f-1: stock(apples, 3)
 >>> f-2: stock(pears, 12)
 --- Start Inference ---
-==> reorder(0:0): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
+==> reorder(0:1): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
 --- 1: reorder ---
-<== reorder(0:0): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
+<== reorder(0:1): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
 >>> f-3: order(apples, 10)
-==> receive(0:1): ([f-1, f-3], {_stock=>f-1(Assertion), _count=>3(Int64), _order=>f-3(Assertion), _item=>apples(Symbol), _amount=>10(Int64)})
+==> receive(0:2): ([f-1, f-3], {_stock=>f-1(Assertion), _count=>3(Int64), _order=>f-3(Assertion), _item=>apples(Symbol), _amount=>10(Int64)})
 --- 2: receive ---
-<== receive(0:1): ([f-1, f-3], {_stock=>f-1(Assertion), _count=>3(Int64), _order=>f-3(Assertion), _item=>apples(Symbol), _amount=>10(Int64)})
+<== receive(0:2): ([f-1, f-3], {_stock=>f-1(Assertion), _count=>3(Int64), _order=>f-3(Assertion), _item=>apples(Symbol), _amount=>10(Int64)})
 <<< f-3: order(apples, 10)
-==> reorder(0:2): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
+==> reorder(0:3): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
 <<< f-1: stock(apples, 3)
-<== reorder(0:2): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
+<== reorder(0:3): ([f-1], {_item=>apples(Symbol), _count=>3(Int64)})
 >>> f-4: stock(apples, 13)
 Working Memory: 2 entries
   f-2: stock(pears, 12)

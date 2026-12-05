@@ -64,8 +64,8 @@ This prints the working memory at the end:
 Working Memory: 4 entries
   f-1: number(1)
   f-2: number(2)
-  f-3: doubled(1, 2)
-  f-4: doubled(2, 4)
+  f-3: doubled(2, 4)
+  f-4: doubled(1, 2)
 ```
 
 ## Documentation
@@ -108,7 +108,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 382 tests. They cover every source file, the engine running complete rulesets,
+There are 386 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples.
 
 ## License

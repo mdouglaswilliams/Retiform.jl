@@ -33,9 +33,9 @@ Its facts give each person's mother and father, with `_` where a parent is unkno
 - `remove_request` has priority -100, so it runs only when no other rule can. It retracts
   a request for someone whose parents are not known.
 
-With the default `:depth` strategy, the newest requests are handled first, so the search
-follows the mother's side of the tree to its end before the father's. Here it is, entering
-`penelope`:
+With the default `:depth` strategy, the newest requests are handled first. A father's request
+is asserted after the mother's, so the search follows the father's side of the tree to its
+end before the mother's. Here it is, entering `penelope`:
 
 ```@example examples
 ancestors = load_example("Ancestors.jl")

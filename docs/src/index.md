@@ -33,8 +33,8 @@ julia> @inference begin
 Working Memory: 4 entries
   f-1: number(1)
   f-2: number(2)
-  f-3: doubled(1, 2)
-  f-4: doubled(2, 4)
+  f-3: doubled(2, 4)
+  f-4: doubled(1, 2)
 ```
 
 ## Status

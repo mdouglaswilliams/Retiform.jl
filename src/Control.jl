@@ -850,12 +850,16 @@ Propagate a match from a join node to a rule node.
 """
 function propagate_match(match::Match, source::JoinNode, rule_node::RuleNode)
     priority = rule_node.rule.priority
-    strategy = active_inference().strategy
+    inference = active_inference()
+    strategy = inference.strategy
+    # Every rule instance has a sequence number, so the oldest and newest are known
+    seq = inference.next_instance_seq
+    inference.next_instance_seq += 1
     if strategy === :breadth
-        key = active_inference().cycle
+        key = seq
         func = <
     elseif strategy === :depth
-        key = active_inference().cycle
+        key = seq
         func = >
     elseif strategy === :random
         key = rand(Int64)

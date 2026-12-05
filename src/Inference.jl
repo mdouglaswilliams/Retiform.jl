@@ -36,6 +36,8 @@ network, and its agenda of rule instances.
 - `next_join_node_seq::UInt16`: next join node id sequence number
 - `next_rule_node_seq::UInt16`: next rule node id sequence number
 - `cycle::Int64`: inference cycle count (0)
+- `next_instance_seq::Int64`: next rule instance sequence number, which orders the
+  instances for the `:depth` and `:breadth` strategies (1)
 - `constraint_error::Union{Nothing, Tuple{Any, Any}}`: the first exception thrown by a
   constraint while matching, and its backtrace, until it is thrown as a
   [`ConstraintError`](@ref) (nothing)
@@ -57,6 +59,7 @@ mutable struct Inference
     next_join_node_seq::UInt16
     next_rule_node_seq::UInt16
     cycle::Int64
+    next_instance_seq::Int64
     constraint_error::Union{Nothing, Tuple{Any, Any}}
     Inference() = new(false,
                       1,
@@ -78,6 +81,7 @@ mutable struct Inference
                       UInt16(2), # J1 is the initial join node
                       UInt16(1),
                       0,
+                      1,
                       nothing)
 end
 

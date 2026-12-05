@@ -64,7 +64,8 @@ retraction makes a `no` pattern true.
 
 The agenda is a sorted dictionary from priority to a vector of rule instances, highest
 priority first. Within a priority, a new instance is inserted according to the strategy's
-sort key: the inference cycle for `:depth` and `:breadth`, the rule's specificity for
+sort key: the instance's sequence number, which goes up by one for each new instance, for
+`:depth` and `:breadth`, the rule's specificity for
 `:complexity` and `:simplicity`, and its position in its ruleset for `:order`.
 
 [`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
