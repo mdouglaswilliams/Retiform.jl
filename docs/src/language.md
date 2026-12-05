@@ -52,7 +52,8 @@ A variable is a name that is an underscore followed by an identifier, such as `_
 value.
 
 A pattern only matches a fact with the same predicate and the same number of arguments,
-unless it ends with `__`.
+unless it ends with `__`. `__` can only be the last argument: `@rule` throws an
+`ArgumentError` for a pattern such as `p(__, 1)`.
 
 ## Constraints
 
@@ -198,4 +199,3 @@ once. If one of its facts is retracted before it runs, it is removed from the ag
 - `no` and `all` are the only existentials.
 - Defining a rule a second time adds a copy rather than replacing it.
 - A pattern cannot match `nothing` by name.
-- `__` is accepted in the middle of a pattern, where it doesn't work as described.

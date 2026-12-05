@@ -52,7 +52,11 @@ using Test
     end
 
     @testset "Patterns" begin
-        @test ispattern(Pattern(:parent, (:bob, :_x, :_, :__, "al", 1)))
+        @test ispattern(Pattern(:parent, (:bob, :_x, :_, "al", 1, :__)))
+        @test ispattern(Pattern(:parent, (:__,)))
+        # __ can only be last
+        @test !ispattern(Pattern(:parent, (:__, :bob)))
+        @test !ispattern(Pattern(:parent, (:bob, :__, :__)))
         for s in (:_, :__, :_x)
             @test !ispattern(Pattern(s, (:bob,)))
         end
@@ -318,7 +322,7 @@ using Test
         for clause in (:(_x > 3), :(!p(_x)), :(_x(bob)), :(p(:bob)), :(p(1 + 1)),
                        :(p(_x:true)), :(p(_a < _x < _b)), :(no(p(_x), q(_x))),
                        :(f = p(_x)), :(pragma(1)), :bob, :(p(_x > _y)),
-                       :(p(_x:(_x < _y))))
+                       :(p(_x:(_x < _y))), :(p(__, 1)), :(no(p(_x, __, _))))
             rule = :(Rules.@rule (r, rules) begin
                 $clause
                 =>

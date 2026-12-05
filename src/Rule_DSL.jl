@@ -444,6 +444,8 @@ function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
         isnothing(constraint) || push!(constraints, constraint)
     end
     match_pattern = Pattern(pattern.predicate, Tuple(match_arguments))
+    any(isdunderwildcard, match_arguments[1:end-1]) &&
+        throw(ArgumentError("__ must be the last argument of a pattern, given $expr"))
     ispattern(match_pattern) || throw(ArgumentError("Malformed pattern $expr"))
 
     # The variables of an existential pattern are only visible to its own constraints

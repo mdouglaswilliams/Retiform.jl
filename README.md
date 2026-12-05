@@ -99,7 +99,6 @@ The [examples](examples) folder has three complete programs. Run each one from t
 - `no` and `all` are the only existentials.
 - Defining a rule a second time adds a copy rather than replacing it.
 - A pattern cannot match `nothing` by name.
-- `__` is accepted in the middle of a pattern, where it doesn't work as documented.
 
 ## Development
 
@@ -109,7 +108,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 377 tests. They cover every source file, the engine running complete rulesets,
+There are 382 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples.
 
 ## License
