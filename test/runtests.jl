@@ -616,4 +616,41 @@ using Test
             @test occursin("R2: first", dot)
         end
     end
+
+    @testset "Ancestors example" begin
+        # Run the example in its own module, entering a name on stdin
+        function run_example(name)
+            mktemp() do output_path, output
+                mktemp() do input_path, input
+                    println(input, name)
+                    close(input)
+                    open(input_path) do input
+                        redirect_stdio(stdin=input, stdout=output) do
+                            Base.include(Module(), joinpath(@__DIR__, "..", "examples",
+                                                            "Ancestors.jl"))
+                        end
+                    end
+                end
+                close(output)
+                read(output_path, String)
+            end
+        end
+        ancestors(output) = filter(contains("ancestor via"), split(output, '\n'))
+
+        output = run_example("penelope")
+        @test contains(output, "Find ancestors using depth strategy.")
+        @test ancestors(output) == [
+            "jessica is an ancestor via penelope",
+            "jeremy is an ancestor via penelope",
+            "mary_elizabeth is an ancestor via jessica",
+            "homer is an ancestor via jessica",
+            "stephanie is an ancestor via homer",
+            "jenny is an ancestor via jeremy",
+            "steven is an ancestor via jeremy",
+            "loree is an ancestor via steven",
+            "john is an ancestor via steven",
+            "jason is an ancestor via loree"]
+        @test isempty(ancestors(run_example("nobody")))
+        @test isnothing(Rules.current_inference)
+    end
 end

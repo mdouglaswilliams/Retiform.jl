@@ -26,6 +26,11 @@ using OrderedCollections: OrderedDict, OrderedSet
 export iswildcard, isdunderwildcard, isvariable
 export Factoid, Fact, Pattern, isfact, ispattern
 export Assertion
+export Ruleset, @rule, @facts
+export Inference, @inference, current_inference, active_inference
+export set_inference_strategy!, wm
+export @posit, @replace, retract, activate, start_inference, graph_network
+export greet, stop_simulation, succeed, fail
 
 include("Variable.jl")
 include("Factoid.jl")
