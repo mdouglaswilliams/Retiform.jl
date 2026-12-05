@@ -14,6 +14,7 @@
 # information.
 
 using Rules
+using Random
 using Test
 
 @testset "Rules.jl" begin
@@ -1088,5 +1089,140 @@ using Test
         @test moves == 2^6 - 1
         @test pegs["right"] == 6:-1:1
         @test contains(output, "Problem solved")
+    end
+
+    # An inference updated by random assertions and retractions must have the same rule
+    # matches as one built from scratch with the same final facts. This checks matching,
+    # joins, existentials, retraction, activating rules late, and undoing failed assertions
+    # together. No rule is run: start_inference(iterations=0) only starts the inference.
+    @testset "Consistency" begin
+        function consistency_rules()
+            rules = Rules.Ruleset(:consistency)
+            Rules.@rule (join2, rules) begin
+                p(_x)
+                q(_x, _y)
+                =>
+                nothing
+            end
+            Rules.@rule (join_constraint, rules) begin
+                p(_x)
+                q(_z, _y > _x)
+                =>
+                nothing
+            end
+            Rules.@rule (not_blocked, rules) begin
+                p(_x)
+                no(b(_x))
+                =>
+                nothing
+            end
+            Rules.@rule (all_bigger, rules) begin
+                p(_x)
+                all(q(_, _y:(_y > _x)))
+                =>
+                nothing
+            end
+            Rules.@rule (none_first, rules) begin
+                no(b(_))
+                q(_x, _)
+                =>
+                nothing
+            end
+            Rules.@rule (all_first, rules) begin
+                all(p(_x:(_x > 0)))
+                =>
+                nothing
+            end
+            Rules.@rule (same_twice, rules) begin
+                p(_x)
+                p(_y > _x)
+                =>
+                nothing
+            end
+            # Throws a ConstraintError for q(bad, ...)
+            Rules.@rule (throws, rules) begin
+                q(_x:(_x % 2 == 0), _)
+                =>
+                nothing
+            end
+            Rules.@rule (bound, rules) begin
+                _f = p(_x)
+                no(q(_x, _x))
+                =>
+                nothing
+            end
+            Rules.@rule (empty, rules) begin
+                =>
+                nothing
+            end
+            return rules
+        end
+
+        # The matches of each rule node, as facts and values rather than assertions
+        function rule_matches(inference)
+            value(v) = v isa Assertion ? v.fact : v
+            Dict(node.rule.name =>
+                 Set((Set(a.fact for a in m.assertions),
+                      Set(k => value(v) for (k, v) in m.bindings))
+                     for m in node.matches)
+                 for node in inference.rule_nodes)
+        end
+
+        function random_fact(rng)
+            value() = rand(rng, -1:3)
+            k = rand(rng, 1:10)
+            k <= 4 ? Fact(:p, (value(),)) :
+            k <= 8 ? Fact(:q, (rand(rng) < 0.1 ? :bad : value(), value())) :
+                     Fact(:b, (value(),))
+        end
+
+        # Return whether the inference is consistent, and the number of constraint errors
+        function trial(seed; steps=60)
+            rng = Random.Xoshiro(seed)
+            rules = consistency_rules()
+            errors = 0
+            catch_constraint_error(f) =
+                try
+                    f()
+                catch e
+                    e isa ConstraintError || rethrow()
+                    errors += 1
+                end
+            # Activate the rules and start the inference at random points
+            activate_at, start_at = rand(rng, 0:steps), rand(rng, 0:steps)
+            inference = Rules.Inference()
+            Rules.@inference inference begin
+                for step in 0:steps
+                    step == activate_at && catch_constraint_error(() -> Rules.activate(rules))
+                    step == start_at && Rules.start_inference(iterations=0)
+                    if rand(rng) < 0.65 || isempty(inference.working_memory)
+                        catch_constraint_error(() -> Rules.assert(random_fact(rng)))
+                    else
+                        Rules.retract(rand(rng, collect(values(inference.working_memory))))
+                    end
+                end
+                activate_at > steps && catch_constraint_error(() -> Rules.activate(rules))
+                Rules.start_inference(iterations=0)
+            end
+            # Build an inference from scratch: the facts, then the rules
+            fresh = Rules.Inference()
+            Rules.@inference fresh begin
+                foreach(Rules.assert, [a.fact for a in values(inference.working_memory)])
+                catch_constraint_error(() -> Rules.activate(rules))
+                Rules.start_inference(iterations=0)
+            end
+            # The agenda holds an instance for each match of each rule node
+            agenda_consistent = all(inference.rule_nodes) do node
+                instances = (i for queue in values(inference.agenda) for i in queue)
+                Set(i.match for i in instances if i.rule_node === node) == Set(node.matches)
+            end
+            return rule_matches(inference) == rule_matches(fresh) && agenda_consistent,
+                   errors
+        end
+
+        results = [trial(seed) for seed in 1:500]
+        @test isempty([seed for (seed, (consistent, _)) in enumerate(results)
+                       if !consistent])
+        @test sum(last, results) > 0 # failed assertions were undone
     end
 end
