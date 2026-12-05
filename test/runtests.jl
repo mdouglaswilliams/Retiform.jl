@@ -147,4 +147,25 @@ using Test
         push!(assertions, a[3])
         @test m == match(a[1:2])
     end
+
+    @testset "Counts" begin
+        match(i) = Rules.Match([Assertion(i, Fact(:p, (i,)))], Rules.null_bindings)
+        counts = Rules.Counts()
+        @test counts[match(1)] == 0
+        @test Rules.increment!(counts, match(1)) == 1
+        @test Rules.increment!(counts, match(1)) == 2
+        @test counts[match(1)] == 2
+        @test counts[match(2)] == 0
+        @test Rules.decrement!(counts, match(1)) == 1
+        @test Rules.decrement!(counts, match(1)) == 0
+        @test isempty(counts.table)
+
+        # A failed decrement leaves the count unchanged.
+        @test_throws ErrorException Rules.decrement!(counts, match(1))
+        @test counts[match(1)] == 0
+
+        Rules.increment!(counts, match(1))
+        @test delete!(counts, match(1)) === counts
+        @test counts[match(1)] == 0
+    end
 end

@@ -28,5 +28,6 @@ include("Variable.jl")
 include("Factoid.jl")
 include("Assertion.jl")
 include("Bindings.jl")
+include("Counts.jl")
 
 end # module Rules
