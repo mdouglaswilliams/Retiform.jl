@@ -1,5 +1,5 @@
 # Towers of Hanoi from Artificial Intelligence: Tools, Techniques,
-# and Applications, Tim O'Shea and Marc Eisenstadt, Harper & Row,
+# and Applications, Tim O'Shea and Marc Eisenstadt, Harper & Rowe,
 # 1984, pp.45
 
 using Rules
