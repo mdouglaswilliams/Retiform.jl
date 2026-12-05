@@ -135,14 +135,18 @@ Enumeration of constraint classifications
     GLOBAL_VARIABLES = 3
 
 The constraint classification is used to determine whether to check the
-constraint in the match node (`LOCAL_VARIABLES`) or the join node
-(`GLOBAL_VARIABLES`). `NO_VARIABLES` is the trivial case.
+constraint in the match node (`NO_VARIABLES` and `LOCAL_VARIABLES`) or the join
+node (`GLOBAL_VARIABLES`). See [`classify_constraint`](@ref).
 """
 @enum ConstraintClassification begin
     NO_VARIABLES = 1
     LOCAL_VARIABLES = 2
     GLOBAL_VARIABLES = 3
 end
+
+@doc "A constraint that uses no variables." NO_VARIABLES
+@doc "A constraint that only uses variables of its own clause." LOCAL_VARIABLES
+@doc "A constraint that uses variables of earlier clauses." GLOBAL_VARIABLES
 
 """
     classify_constraint(constraint::Expr, variables::Vector{Symbol})
@@ -172,18 +176,24 @@ end
 A clause is the parsed information from a single rule precondition.
 
 # Fields
-- `goal`::Bool: true if this is a goal clause
+- `goal::Bool`: true if this is a goal clause
 - `variable::Union{Symbol, Nothing}`: assertion variable or nothing
 - `existential::Union{Symbol, Nothing}`: existential symbol or nothing
-- `pattern::Pattern`: full pattern
+- `pattern::Pattern`: full pattern, including any constraints
 - `match_pattern::Pattern`: match pattern for unification
-- `match_variables::Vector{Symbol}`: variables in match pattern
+- `match_variables::Vector{Symbol}`: variables in the match pattern, starting with any
+  assertion variable
 - `match_constraints::Vector{Expr}`: match constraints
-- `match_functions::Vector{Expr}`: functions implementing match constraints
-- `join_variables::Vector{Symbol}`: cumulative variables
+- `match_functions::Vector{Expr}`: functions implementing match constraints, which take
+  the match variables as arguments
+- `join_variables::Vector{Symbol}`: the action variables of this and earlier clauses,
+  followed by any other match variables of this clause
 - `join_constraints::Vector{Expr}`: join constraints
-- `join_functions::Vector{Expr}`: functions implementing join constraints
-- `action_variables`: arguments for the action function
+- `join_functions::Vector{Expr}`: functions implementing join constraints, which take
+  the join variables as arguments
+- `action_variables::Vector{Symbol}`: arguments for the action function, which are the
+  variables of every clause that is not existential. All the clauses of a rule share this
+  list.
 """
 struct Clause
     goal::Bool
@@ -207,11 +217,12 @@ A precondition is a compiled rule precondition including constraint functions.
 
 # Fields
 - `clause::Clause`: the clause specifying the precondition
+- `goal::Bool`: true if this is a goal of a backward chaining rule
 - `variable::Union{Symbol, Nothing}`: the assertion variable or nothing
 - `existential::Union{Symbol, Nothing}`: the existential identifier or nothing
 - `match_pattern::Pattern`: the extracted match pattern for the precondition
 - `match_functions::Vector{Function}`: the constraint functions for the match node
-- `join_functions::Vector{Function}`: the constraint function for the join node
+- `join_functions::Vector{Function}`: the constraint functions for the join node
 """
 struct Precondition
     clause::Clause
@@ -228,6 +239,13 @@ Precondition(clause::Clause, match_functions, join_functions) =
     Precondition(clause, clause.goal, clause.variable, clause.existential,
                  clause.match_pattern, match_functions, join_functions)
 
+"""
+    compute_specificity(preconditions::Vector{Precondition})
+
+Return the specificity of a rule with `preconditions`: the number of preconditions, plus
+the number of operators in their constraints, plus the number of distinct variables. See
+[`count_operators`](@ref).
+"""
 function compute_specificity(preconditions::Vector{Precondition})
     n_operators = 0
     symbol_set = Set(Symbol[])

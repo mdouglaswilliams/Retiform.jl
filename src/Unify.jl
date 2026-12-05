@@ -43,5 +43,11 @@ function unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings)
     return n_pattern == n_fact ? bindings : nothing
 end
 
-# Compare as sets and dictionaries do, except that true and false are not 1 and 0.
+"""
+    samevalue(x, y)
+
+Return `true` if `x` and `y` are the same value for matching. Values are compared with
+`isequal`, as sets and dictionaries do, except that `true` and `false` are not the same as
+`1` and `0`.
+"""
 samevalue(x, y) = isequal(x, y) && isa(x, Bool) == isa(y, Bool)
