@@ -106,14 +106,14 @@ end
     @posit(clause)
 
 Assert a fact in the current working memory and return its assertion. Symbols are
-not evaluated unless they are variables or preceded by a dollar sign "\$" - i.e.,
-interpolated.
+not evaluated unless they are variables or interpolated with a dollar sign, as in
+`\$(expr)`.
 
 # Clause arguments
 - wildcard: insert nothing
 - variable: use its (escaped) value
 - symbol: quote it
-- \$expr: interpolation
+- `\$(expr)`: interpolation, which inserts the value of `expr`
 - otherwise use its escaped value
 
 # Notes

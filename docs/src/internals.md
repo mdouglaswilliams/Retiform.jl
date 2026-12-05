@@ -1,0 +1,79 @@
+# Internals
+
+This page explains how the engine works, for people working on Rules.jl itself. None of
+the names documented here are exported, and they may change at any time.
+
+## Source files
+
+| File | Contents |
+|------|----------|
+| `Rules.jl` | The module, its exports, the `greet` banner, and the stop functions |
+| `Variable.jl` | Recognizing variables and wildcards |
+| `Factoid.jl` | The `Fact` and `Pattern` types, their equality, hashing, and display |
+| `Assertion.jl` | An `Assertion`: a fact in working memory with its sequence number |
+| `Bindings.jl` | Variable bindings, and the `Match` type that pairs them with assertions |
+| `Counts.jl` | The match counts kept by existential join nodes |
+| `Unify.jl` | Matching a pattern against a fact |
+| `Rule_DSL.jl` | Rulesets, rules, and parsing the `@rule` and `@facts` macros |
+| `Network.jl` | The node types of the Rete network |
+| `Inference.jl` | The `Inference` type, `@inference`, strategies, and printing |
+| `Control.jl` | Asserting and retracting facts, building and running the network, the agenda, the main loop, and graphing |
+
+## From a rule to a network
+
+`@rule` parses each precondition into a [`Rules.Clause`](@ref), which separates its
+pattern into a match pattern and constraints. A constraint that only uses the
+precondition's own variables is a match constraint. One that also uses earlier variables
+is a join constraint. The macro turns each constraint, and the action, into an anonymous
+function in the caller's module, so no code is evaluated with `eval`.
+
+[`activate`](@ref) adds each rule to the current inference's Rete network, a graph of
+nodes that facts flow through:
+
+- A **match node** ([`Rules.MatchNode`](@ref)) tests each fact with the right predicate
+  against one precondition's pattern and match constraints, and keeps those that match.
+  Rules with an identical precondition share one match node.
+- A **binding join node** ([`Rules.BindingJoinNode`](@ref)) combines each match from the
+  join node before it, on the left, with each match from its match node, on the right. It
+  keeps the combinations in which shared variables have the same value and the join
+  constraints hold. The first join node of every rule starts from the inference's initial
+  join node, which holds one empty match.
+- An **existential join node** ([`Rules.ExistentialJoinNode`](@ref)) handles `no` and `all`.
+  For each left match, it counts the right matches that join with it, in a
+  [`Rules.Counts`](@ref). It passes the left match on, or withdraws it, as the count
+  crosses zero for `no`, or reaches the number of facts in the match node for `all`.
+- A **rule node** ([`Rules.RuleNode`](@ref)) receives the complete matches for a rule, and
+  puts a [`Rules.RuleInstance`](@ref) for each on the agenda.
+
+Join nodes without join constraints are shared between rules whose preconditions start
+the same way.
+
+## Asserting and retracting
+
+Asserting a fact creates an [`Assertion`](@ref) with the next sequence number, and passes
+it to each match node for its predicate. A match travels down the network, joining with
+other matches, until it reaches a rule node or fails to join. A node ignores a match it
+already has, which can happen when a rule uses the same pattern twice.
+
+Retracting a fact sends it down the same paths, removing every match that contains it and
+any rule instance built from one. Existential join nodes may pass matches on when a
+retraction makes a `no` pattern true.
+
+## The agenda and the main loop
+
+The agenda is a sorted dictionary from priority to a vector of rule instances, highest
+priority first. Within a priority, a new instance is inserted according to the strategy's
+sort key: the inference cycle for `:depth` and `:breadth`, the rule's specificity for
+`:complexity` and `:simplicity`, and its position in its ruleset for `:order`.
+
+[`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
+removes its match from the rule node, and calls the rule's action with the values of its
+variables. Stopping is done by throwing a [`Rules.StopSimulation`](@ref) exception, which
+the main loop catches.
+
+## Internal names
+
+```@autodocs
+Modules = [Rules]
+Public = false
+```

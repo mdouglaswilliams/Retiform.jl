@@ -3,7 +3,6 @@
 # 1984, pp.45
 
 using Rules
-greet()
 
 # The rules of the game are: (1) move one ring at a time and (2)
 # never place a larger ring on top of a smaller ring.  The object
@@ -83,4 +82,8 @@ function main(n)
     end
 end
 
-@time main(6)
+# Run only when this file is run as a script, not when it is included
+if abspath(PROGRAM_FILE) == @__FILE__
+    greet()
+    @time main(6)
+end

@@ -1,5 +1,4 @@
 using Rules
-greet()
 
 fizzbuzz_ruleset = Ruleset()
 
@@ -75,4 +74,8 @@ function main(strategy = :complexity)
     end
 end
 
-main()
+# Run only when this file is run as a script, not when it is included
+if abspath(PROGRAM_FILE) == @__FILE__
+    greet()
+    main()
+end

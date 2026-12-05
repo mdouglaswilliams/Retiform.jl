@@ -1,0 +1,71 @@
+# API Reference
+
+Every name that Rules.jl exports, grouped by use.
+
+```@docs
+Rules
+```
+
+## Rulesets and rules
+
+```@docs
+Ruleset
+@rule
+@facts
+```
+
+## Running an inference
+
+```@docs
+Inference
+@inference
+activate
+start_inference
+set_inference_strategy!
+active_inference
+current_inference
+wm
+graph_network
+```
+
+## Rule actions
+
+```@docs
+@posit
+@replace
+retract
+succeed
+fail
+stop_simulation
+```
+
+## Facts, patterns, and assertions
+
+```@docs
+Factoid
+Fact
+Pattern
+isfact
+ispattern
+Assertion
+```
+
+## Variables and wildcards
+
+```@docs
+isvariable
+iswildcard
+isdunderwildcard
+```
+
+## Other
+
+```@docs
+greet
+```
+
+## Index
+
+```@index
+Pages = ["api.md"]
+```

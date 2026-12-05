@@ -1,6 +1,5 @@
 # Ancestor Production System
 using Rules
-greet()
 
 ruleset = Ruleset()
 
@@ -52,4 +51,8 @@ function main()
     end
 end
 
-main()
+# Run only when this file is run as a script, not when it is included
+if abspath(PROGRAM_FILE) == @__FILE__
+    greet()
+    main()
+end

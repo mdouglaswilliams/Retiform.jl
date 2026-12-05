@@ -1,0 +1,193 @@
+# The Rule Language
+
+```@meta
+DocTestSetup = :(using Rules)
+```
+
+## Facts
+
+A fact has a predicate and a list of arguments, such as `ring(3, left)`. It is written
+like a function call, but is never called.
+
+- The predicate is a symbol.
+- An argument is a number, string, symbol, `Bool`, or `nothing`, which means "no value".
+
+Inside the rule language, a plain name such as `left` is a symbol. In Julia code, a fact is
+a [`Fact`](@ref):
+
+```jldoctest
+julia> Fact(:ring, (3, :left))
+ring(3, left)
+```
+
+Two facts are equal if their predicates and arguments are equal. Numbers compare by value,
+so `p(1)` and `p(1.0)` are the same fact, but `true` and `1` are different.
+
+### Initial facts
+
+`@facts` adds facts to a ruleset, to be asserted when it is activated:
+
+```julia
+@facts (<name>, <ruleset>) begin
+    <fact>...
+end
+```
+
+The name is not used yet. In a fact, `_` stands for `nothing`, as in
+`parents(loree, _, jason)`.
+
+## Patterns
+
+A pattern looks like a fact, but its arguments can also be:
+
+| Argument | Matches |
+|----------|---------|
+| a constant, such as `3` or `left` | that value |
+| a variable, such as `_x` | any value, which it binds |
+| `_` | any one value, without binding it |
+| `__` | one or more values at the end of the fact, without binding them |
+
+A variable is a name that is an underscore followed by an identifier, such as `_x` or
+`_size_1`. If a variable appears more than once in a rule, every place must have the same
+value.
+
+A pattern only matches a fact with the same predicate and the same number of arguments,
+unless it ends with `__`.
+
+## Constraints
+
+An argument can carry a constraint, which must be true for the pattern to match:
+
+| Form | Example | Meaning |
+|------|---------|---------|
+| a comparison | `_x > 3`, `1 < _x < 5`, `_peg !== :right` | short for the next form |
+| `_v:(<expression>)` | `_n:(_n % 3 === 0)` | `_v` matches if the Boolean expression is true |
+
+A constraint can use variables bound by earlier preconditions of the same rule, such as
+`ring(_size_1 < _size, _from)`. Inside a constraint, a symbol must be quoted, as in
+`:right`, since the constraint is ordinary Julia code.
+
+A constraint that only uses its own precondition's variables is checked once for each fact.
+One that uses earlier variables is checked when the preconditions are joined.
+
+## Rules
+
+```julia
+@rule (<name>, <ruleset> [, <pragma> = <value>...]) begin
+    <precondition>...
+  =>
+    <action>...
+end
+```
+
+The name is a symbol, and the ruleset is evaluated. The only pragma used so far is
+`priority`, an integer that defaults to 0.
+
+A rule with no preconditions runs once when the inference starts.
+
+### Preconditions
+
+| Precondition | Holds when |
+|--------------|------------|
+| `<pattern>` | some fact matches the pattern |
+| `_v = <pattern>` | some fact matches the pattern; `_v` is bound to it, so the action can retract or replace it |
+| `no(<pattern>)` | no fact matches the pattern |
+| `all(<pattern>)` | every fact with the pattern's predicate matches it |
+
+A rule matches each combination of facts that satisfies all its preconditions at once, and
+runs once for each such combination.
+
+The variables in a `no` or `all` pattern are only visible within that pattern. Variables
+bound by earlier preconditions keep their values in it, so in
+
+```julia
+stock(_item, _count < 5)
+no(order(_item, _))
+```
+
+the `no` precondition holds when there is no order for that particular item.
+
+### Actions
+
+The action is ordinary Julia code, evaluated in the module where the rule is defined. It
+can use all the variables bound by the rule's preconditions, and these calls:
+
+| Call | Effect |
+|------|--------|
+| [`@posit p(...)`](@ref @posit) | Assert a fact, and return its [`Assertion`](@ref). |
+| [`retract(_v)`](@ref retract) | Retract the fact bound to `_v`. |
+| [`@replace(_v, p(...))`](@ref @replace) | Retract the fact bound to `_v` and assert another. |
+| [`succeed()`](@ref succeed) | Stop the inference, which returns `true`. |
+| [`fail()`](@ref fail) | Stop the inference, which returns `false`. |
+| [`stop_simulation()`](@ref stop_simulation) | Stop the inference, which returns `nothing`. |
+
+In `@posit` and `@replace`, the arguments of the fact are:
+
+| Argument | Becomes |
+|----------|---------|
+| a variable such as `_x` | its value |
+| `_` | `nothing` |
+| a plain name such as `left` | the symbol `:left` |
+| `$(<expression>)` | the value of the expression |
+| anything else, such as `3` or `"text"` | its value |
+
+Asserting a fact that is already in working memory does nothing, and returns the existing
+assertion.
+
+## Running an inference
+
+An [`Inference`](@ref) holds the working memory, the rule network, and the agenda.
+[`@inference`](@ref) makes one the current inference while its body runs:
+
+```julia
+@inference begin           # a new inference
+    ...
+end
+
+@inference inference begin # an existing one
+    ...
+end
+```
+
+Inside it:
+
+| Call | Effect |
+|------|--------|
+| [`activate(ruleset)`](@ref activate) | Add the ruleset's rules, and assert its initial facts. |
+| [`set_inference_strategy!(s)`](@ref set_inference_strategy!) | Choose how rules of equal priority are ordered. |
+| [`start_inference()`](@ref start_inference) | Run rules until none can run or one stops the inference, and return the stop status. |
+| [`wm()`](@ref wm) | Print the working memory. |
+| [`graph_network(file)`](@ref graph_network) | Write the rule network to a GraphViz file. |
+| [`active_inference()`](@ref active_inference) | Return the current inference. |
+
+Set `active_inference().trace = true` to print each assertion, retraction, and rule as it
+runs.
+
+## The agenda
+
+When a rule matches, a rule instance is put on the agenda. The engine runs one instance at
+a time, and its action may add or remove others.
+
+Instances of higher priority run first. Among instances of equal priority, the strategy
+decides:
+
+| Strategy | Runs first |
+|----------|------------|
+| `:depth` | the newest instance (the default) |
+| `:breadth` | the oldest instance |
+| `:complexity` | the rule with the most specific preconditions |
+| `:simplicity` | the rule with the least specific preconditions |
+| `:order` | the rule defined first |
+| `:random` | an instance chosen at random |
+
+A rule's specificity is the number of its preconditions, plus the operators in its
+constraints, plus its distinct variables. A rule instance runs only
+once. If one of its facts is retracted before it runs, it is removed from the agenda.
+
+## Limitations
+
+- Backward chaining is not implemented.
+- `no` and `all` are the only existentials.
+- Defining a rule a second time adds a copy rather than replacing it.
+- A pattern cannot match `nothing` by name.
+- `__` is accepted in the middle of a pattern, where it doesn't work as described.

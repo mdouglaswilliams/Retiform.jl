@@ -1,0 +1,76 @@
+# Rules.jl
+
+```@meta
+DocTestSetup = :(using Rules)
+```
+
+A hybrid forward and backward chaining rule-based inference engine and language in Julia.
+
+You describe a problem as **facts** and **rules**. A rule's preconditions are patterns
+that match facts, and its action is ordinary Julia code that can add, remove, or replace
+facts. The engine finds every combination of facts that satisfies a rule, and runs the
+rules one at a time until no more can run.
+
+```jldoctest
+julia> rules = Ruleset();
+
+julia> @rule (double, rules) begin
+           number(_x)
+           =>
+           @posit doubled(_x, $(2 * _x))
+       end;
+
+julia> @facts (numbers, rules) begin
+           number(1)
+           number(2)
+       end;
+
+julia> @inference begin
+           activate(rules)
+           start_inference()
+           wm()
+       end
+Working Memory: 4 entries
+  f-1: number(1)
+  f-2: number(2)
+  f-3: doubled(1, 2)
+  f-4: doubled(2, 4)
+```
+
+## Status
+
+Version 0.1.0, in early development. The API may change.
+
+- **Works:** forward chaining. This includes rules with variables and constraints, the
+  `no` and `all` existential patterns, retraction, rule priorities, six agenda strategies,
+  tracing, and graphing the rule network.
+- **Not yet implemented:** backward chaining.
+
+## Where to go next
+
+- The [Tutorial](@ref) builds a small program one step at a time.
+- [The Rule Language](@ref) describes every part of the language.
+- [Examples](@ref) walks through the three example programs.
+- The [API Reference](@ref) documents every exported name.
+- [Internals](@ref) explains how the engine works, for contributors.
+
+## Installation
+
+Rules.jl is not registered. Clone its repository and, from its folder, run:
+
+```
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+```
+
+To use it from another project, add it by path:
+
+```julia
+using Pkg
+Pkg.develop(path="path/to/Rules")
+```
+
+It needs Julia 1.10 or later, and is tested on Julia 1.13.
+
+## License
+
+MIT, by M. Douglas Williams and other contributors.

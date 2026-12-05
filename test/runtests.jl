@@ -645,11 +645,29 @@ using Test
         end
     end
 
-    @testset "Fizz Buzz example" begin
-        # Run the example in its own module; it counts to 100 when it is loaded
+    # Load an example into its own module, and return the module. An example runs only
+    # when it is run as a script, so loading it prints nothing.
+    function load_example(file)
+        m = Module()
         output = mktemp() do path, io
             redirect_stdout(io) do
-                Base.include(Module(), joinpath(@__DIR__, "..", "examples", "Fizzbuzz.jl"))
+                Base.include(m, joinpath(@__DIR__, "..", "examples", file))
+            end
+            close(io)
+            read(path, String)
+        end
+        @test isempty(output)
+        return m
+    end
+    # Call the main function of an example module, which was defined after this code
+    run_main(m, args...) = Base.invokelatest(getglobal(m, :main), args...)
+
+    @testset "Fizz Buzz example" begin
+        # Counting to 100
+        fizzbuzz = load_example("Fizzbuzz.jl")
+        output = mktemp() do path, io
+            redirect_stdout(io) do
+                run_main(fizzbuzz)
             end
             close(io)
             read(path, String)
@@ -665,7 +683,8 @@ using Test
     end
 
     @testset "Ancestors example" begin
-        # Run the example in its own module, entering a name on stdin
+        # Run the example, entering a name on stdin
+        example = load_example("Ancestors.jl")
         function run_example(name)
             mktemp() do output_path, output
                 mktemp() do input_path, input
@@ -673,8 +692,7 @@ using Test
                     close(input)
                     open(input_path) do input
                         redirect_stdio(stdin=input, stdout=output) do
-                            Base.include(Module(), joinpath(@__DIR__, "..", "examples",
-                                                            "Ancestors.jl"))
+                            run_main(example)
                         end
                     end
                 end
@@ -702,14 +720,13 @@ using Test
     end
 
     @testset "Towers example" begin
-        # Run the example in its own module, in a temporary folder for the graph it writes.
-        # It solves the puzzle for 6 rings when it is loaded.
+        # Solve the puzzle for 6 rings, in a temporary folder for the graph it writes
+        towers = load_example("Towers.jl")
         output = mktempdir() do dir
             cd(dir) do
                 mktemp(dir) do path, io
                     redirect_stdout(io) do
-                        Base.include(Module(), joinpath(@__DIR__, "..", "examples",
-                                                        "Towers.jl"))
+                        run_main(towers, 6)
                     end
                     close(io)
                     read(path, String)
