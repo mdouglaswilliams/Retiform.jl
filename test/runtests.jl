@@ -643,6 +643,47 @@ using Test
             @test sort(fired) == [1, 2]
             @test length(only(values(inference.match_index))) == 1
         end
+
+        # A ruleset sees the facts that were asserted before it was activated, including
+        # another ruleset's initial facts, and can be activated after the inference starts.
+        function double_rules(name)
+            rules = Rules.Ruleset()
+            Rules.@rule (double, rules) begin
+                p(_x)
+                =>
+                Rules.@posit q(_x, $name)
+            end
+            Rules.@rule (start, rules) begin
+                =>
+                Rules.@posit started($name)
+            end
+            Rules.@rule (none, rules) begin
+                no(blocked())
+                =>
+                Rules.@posit unblocked($name)
+            end
+            return rules
+        end
+        initial = Rules.Ruleset()
+        Rules.@facts (initial, initial) begin
+            p(1)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.@posit p(2)
+            Rules.activate(initial)
+            Rules.activate(double_rules(:before))
+            Rules.start_inference()
+            # The second ruleset shares the first one's match and join nodes for p(_x)
+            Rules.activate(double_rules(:after))
+            Rules.@posit p(3)
+            Rules.start_inference()
+            @test facts(inference) ==
+                  Set([F(:p, 1), F(:p, 2), F(:p, 3),
+                       F(:started, :before), F(:started, :after),
+                       F(:unblocked, :before), F(:unblocked, :after),
+                       (F(:q, i, name) for i in 1:3, name in (:before, :after))...])
+        end
     end
 
     # Load an example into its own module, and return the module. An example runs only

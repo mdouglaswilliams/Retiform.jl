@@ -353,7 +353,9 @@ end
 """
     activate(ruleset::Ruleset)::Nothing
 
-Activate a ruleset in the current environment.
+Activate a ruleset in the current environment. Its rules match the facts already in
+working memory as well as those asserted later, and a ruleset can be activated before or
+after the inference has started.
 
 1. Activate the ruleset rules
 2. Assert the ruleset initial facts
@@ -378,36 +380,51 @@ Activate a rule by adding its nodes to the rule network. Also maintains edge
 weights (number of paths to a rule node) for labeling the edges on the rule
 network.
 
+Each new node is filled with the matches it would have had if it had been in the network
+all along, so a rule sees the facts already in working memory, and a rule activated after
+the inference has started still gets the empty match of the initial join node.
+
 1. Process precondition clauses
-   a. Get/create match node
+   a. Get/create match node, matching a new one against working memory
    b. Get/create join node
-   c. Link the nodes
-2. Create rule node and link to previous join node
+   c. Link the nodes, and join a new join node's inputs
+2. Create rule node, link it to previous join node, and add its matches
 3. Return nothing
 """
 function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Bool)::Nothing
+    inference = active_inference()
     # Process precondition clauses
     previous_join_node = initial_join_node
     for precondition in rule.preconditions
-        # Get/create match node
+        # Get/create match node. A new one has no successors yet, so matching only fills
+        # in its matches and count.
         match_node, match_node_found = get_match_node(precondition, reuse_nodes)
+        if !match_node_found
+            for assertion in values(inference.working_memory)
+                match_assertion(match_node, assertion)
+            end
+        end
         # Get/create join node
         join_node, join_node_found = get_join_node(previous_join_node,
                                                    match_node,
                                                    precondition,
                                                    reuse_nodes)
         # Link the nodes. A new join node is linked to both of its inputs, even if the
-        # match node is an existing one.
+        # match node is an existing one, and joins the matches it already has on the left
+        # with those on the right.
         if !join_node_found
             link_nodes(previous_join_node, join_node)
             link_nodes(match_node, join_node)
+            for left_match in collect(previous_join_node.matches)
+                propagate_match(left_match, previous_join_node, join_node)
+            end
         end
         previous_join_node.edge_weights[join_node] =
             get(previous_join_node.edge_weights, join_node, 0) + 1
         previous_join_node = join_node
     end
-    # Create rule node and link to previous join node
-    inference = active_inference()
+    # Create rule node, link it to previous join node, and add an instance for each match
+    # the join node already has
     id = "R$(inference.next_rule_node_seq)"
     inference.next_rule_node_seq += 1
     rule_node = RuleNode(id, AbstractNode[], OrderedSet{Match}(), previous_join_node, rule)
@@ -415,6 +432,9 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
     previous_join_node.edge_weights[rule_node] =
         get(previous_join_node.edge_weights, rule_node, 0) + 1
     push!(inference.rule_nodes, rule_node)
+    for match in collect(previous_join_node.matches)
+        propagate_match(match, previous_join_node, rule_node)
+    end
     return nothing
 end
 
