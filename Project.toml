@@ -4,9 +4,11 @@ version = "0.1.0"
 authors = ["M. Douglas Williams <m.douglas.williams@gmail.com>", "and other contributors"]
 
 [deps]
+DataStructures = "864edb3b-99cc-5e75-8d2d-829cb0a9cfe8"
 OrderedCollections = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
 
 [compat]
+DataStructures = "0.19.7"
 OrderedCollections = "2"
 julia = "1.10"
 

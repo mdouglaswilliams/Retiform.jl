@@ -370,4 +370,97 @@ using Test
         instance = Rules.RuleInstance(rule_node, rule.priority, 7, rule, match(2))
         @test string(instance) == "r(0:7): ([f-2], {_x=>2(Int64)})"
     end
+
+    @testset "Inference" begin
+        @test isnothing(Rules.current_inference)
+        @test_throws ErrorException Rules.inference_next_seq!()
+
+        # @inference makes a new current inference, returns the body's value, and restores
+        # the previous inference even when the body throws an error.
+        outer = Rules.@inference begin
+            inference = Rules.active_inference()
+            @test Rules.inference_next_seq!() == 1
+            @test Rules.inference_next_seq!() == 2
+            Rules.@inference begin
+                @test Rules.active_inference() !== inference
+                @test Rules.inference_next_seq!() == 1
+            end
+            @test_throws DomainError Rules.@inference throw(DomainError(0))
+            @test Rules.active_inference() === inference
+            inference
+        end
+        @test outer isa Rules.Inference
+        @test outer.next_seq == 3
+        @test isnothing(Rules.current_inference)
+
+        # @inference can also use a given inference.
+        @test Rules.@inference(outer, Rules.inference_next_seq!()) == 3
+        Rules.@inference outer begin
+            Rules.set_inference_strategy!(:breadth)
+            @test (outer.strategy, outer.when_equal) == (:breadth, :after)
+        end
+        @test isnothing(Rules.current_inference)
+
+        # Trace output is only evaluated and printed when the trace flag is set.
+        function trace_output(trace)
+            mktemp() do path, io
+                redirect_stdout(io) do
+                    Rules.@inference begin
+                        Rules.active_inference().trace = trace
+                        Rules.@inference_trace "cycle $(1 + 1)"
+                    end
+                end
+                close(io)
+                read(path, String)
+            end
+        end
+        @test trace_output(true) == "cycle 2\n"
+        @test trace_output(false) == ""
+
+        # Printing
+        inference = Rules.Inference()
+        for i in 1:2
+            inference.working_memory[i] = Assertion(i, Fact(:p, (i,)))
+        end
+        rules = Rules.Ruleset(:printing)
+        Rules.@rule (r, rules) begin
+            p(_x)
+            =>
+            _x
+        end
+        rule = only(rules.rules)
+        precondition = only(rule.preconditions)
+        match = Rules.Match([inference.working_memory[1]],
+                            Rules.extend(Rules.null_bindings, :_x, 1))
+        match_node = Rules.MatchNode("M1", Rules.AbstractNode[], Rules.OrderedSet([match]),
+                                     precondition, precondition.match_functions, Ref(1))
+        join_node = Rules.BindingJoinNode("J2", Rules.AbstractNode[],
+                                          Rules.OrderedSet{Rules.Match}(),
+                                          inference.initial_join, match_node, Function[],
+                                          Dict{Rules.AbstractNode, Int64}())
+        rule_node = Rules.RuleNode("R1", Rules.AbstractNode[], Rules.OrderedSet([match]),
+                                   join_node, rule)
+        push!(inference.rule_nodes, rule_node)
+        inference.agenda[0] = [Rules.RuleInstance(rule_node, 0, 1, rule, match)]
+        @test sprint(Rules.inference, inference) == """
+            Inference:
+              Working Memory: 2 entries
+                f-1: p(1)
+                f-2: p(2)
+              Agenda: 1 priority levels
+                r(0:1): ([f-1], {_x=>1(Int64)})
+              Rule Network:
+                Rule node: R1
+                  Matches:
+                    1: ([f-1], {_x=>1(Int64)})
+                  Binding join node: J2
+                    Binding join node: J1
+                    Match node: M1
+                      n = 1
+                      Matches:
+                        1: ([f-1], {_x=>1(Int64)})
+            """
+        @test sprint(Rules.wm, inference) ==
+              "Working Memory: 2 entries\n  f-1: p(1)\n  f-2: p(2)\n"
+    end
 end

@@ -1,0 +1,227 @@
+#   _______________       ____        _              _ _   |  Julia Rules Engine
+#  /\              \     |  _ \ _   _| | ___  ___   (_) |  |  
+#  \_|  Rules.jl   |     | |_) | | | | |/ _ \/ __|  | | |  |  
+#    |             |     |  _ <| |_| | |  __/\__ \_ | | |  |  M. Douglas Williams
+#    | 1. ________ |     |_| \_\\__,_|_|\___||___(_)/ |_|  |  and other contributors
+#    | 2. ________ |                              |__/     |  
+#    | 3. ________ |                                       |  
+#    |   __________|_                                      |  
+#     \_/____________/                                     |  
+#
+# A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
+#
+# Licensed under the MIT License. See LICENSE.md file in the project root for full license
+# information.
+
+"""
+    Inference()
+
+An inference instance represents the state of an inference: its working memory, its rule
+network, and its agenda of rule instances.
+
+# Fields
+- `trace::Bool`: trace flag (false)
+- `next_seq::Int64`: next assertion sequence number (1)
+- `working_memory::OrderedDict{Int64, Assertion}`: working memory, by sequence number. As
+  sequence numbers only increase, its order is their sorted order.
+- `assertion_index::Dict{Fact, Assertion}`: assertion index by fact
+- `match_index::Dict{Symbol, Vector{MatchNode}}`: match node index by predicate
+- `initial_join::JoinNode`: initial join node for the rule network
+- `rule_nodes::Vector{RuleNode}`: list of rule nodes
+- `agenda::SortedDict`: agenda of rule instances by priority, highest first
+- `rule::Union{Nothing, Rule}`: currently executing rule or nothing
+- `strategy::Symbol`: agenda ordering strategy (:depth)
+- `when_equal::Symbol`: ordering of rule instances whose priority is equal (:after)
+- `next_match_node_seq::UInt16`: next match node id sequence number
+- `next_join_node_seq::UInt16`: next join node id sequence number
+- `next_rule_node_seq::UInt16`: next rule node id sequence number
+- `cycle::Int64`: inference cycle count (0)
+
+You should generally use the [`@inference`](@ref) macro to create a new inference.
+"""
+mutable struct Inference
+    trace::Bool
+    next_seq::Int64
+    const working_memory::OrderedDict{Int64, Assertion}
+    const assertion_index::Dict{Fact, Assertion}
+    const match_index::Dict{Symbol, Vector{MatchNode}}
+    const initial_join::JoinNode
+    const rule_nodes::Vector{RuleNode}
+    const agenda::SortedDict{Int64, Vector{RuleInstance}, typeof(Base.Order.Reverse)}
+    rule::Union{Nothing, Rule}
+    strategy::Symbol
+    when_equal::Symbol
+    next_match_node_seq::UInt16
+    next_join_node_seq::UInt16
+    next_rule_node_seq::UInt16
+    cycle::Int64
+    Inference() = new(false,
+                      1,
+                      OrderedDict{Int64, Assertion}(),
+                      Dict{Fact, Assertion}(),
+                      Dict{Symbol, Vector{MatchNode}}(),
+                      BindingJoinNode("J1",
+                                      AbstractNode[],
+                                      OrderedSet{Match}(),
+                                      nothing,
+                                      nothing,
+                                      Function[],
+                                      Dict{AbstractNode, Int64}()),
+                      RuleNode[],
+                      SortedDict{Int64, Vector{RuleInstance}}(Base.Order.Reverse),
+                      nothing,
+                      :depth,
+                      :after,
+                      UInt16(1),
+                      UInt16(2), # J1 is the initial join node
+                      UInt16(1),
+                      0)
+end
+
+"""
+    current_inference
+
+The currently active inference, or `nothing`. Use [`active_inference`](@ref) to get it
+and [`current_inference!`](@ref) to set it.
+"""
+current_inference::Union{Inference, Nothing} = nothing
+
+"Set the current active inference."
+function current_inference!(inference::Union{Inference, Nothing})::Nothing
+    global current_inference = inference
+    return nothing
+end
+
+"Return the current active inference, or throw an error if there is none."
+function active_inference()::Inference
+    isnothing(current_inference) &&
+        error("There is no current inference; use @inference to create one")
+    return current_inference
+end
+
+"""
+    set_inference_strategy!(strategy::Symbol, when_equal::Symbol=:after)
+
+Set the agenda ordering strategy of the current inference.
+"""
+function set_inference_strategy!(strategy::Symbol, when_equal::Symbol=:after)
+    inference = active_inference()
+    inference.strategy = strategy
+    inference.when_equal = when_equal
+    return nothing
+end
+
+"Return the next assertion sequence number of the current inference, and advance it."
+function inference_next_seq!()
+    inference = active_inference()
+    next_seq = inference.next_seq
+    inference.next_seq += 1
+    return next_seq
+end
+
+"""
+    @inference_trace(str)
+
+Print `str` if there is a current inference and its trace flag is set. `str` is only
+evaluated when it is printed.
+"""
+macro inference_trace(str)
+    quote
+        inference = current_inference
+        !isnothing(inference) && inference.trace && println($(esc(str)))
+    end
+end
+
+"""
+    wm([io::IO,] inference::Inference=active_inference(); indent="")
+
+Print the working memory of `inference` on `io`, which defaults to `stdout`.
+"""
+wm(inference::Inference=active_inference(); indent="") = wm(stdout, inference; indent)
+
+function wm(io::IO, inference::Inference=active_inference(); indent="")
+    println(io, indent, "Working Memory: $(length(inference.working_memory)) entries")
+    for assertion in values(inference.working_memory)
+        println(io, indent, "  f-$(assertion.seq): $(assertion.fact)")
+    end
+end
+
+"""
+    print_agenda([io::IO,] inference::Inference=active_inference(); indent="")
+
+Print the agenda of `inference` on `io`, which defaults to `stdout`.
+"""
+print_agenda(inference::Inference=active_inference(); indent="") =
+    print_agenda(stdout, inference; indent)
+
+function print_agenda(io::IO, inference::Inference=active_inference(); indent="")
+    println(io, indent, "Agenda: $(length(inference.agenda)) priority levels")
+    for queue in values(inference.agenda)
+        for instance in queue
+            println(io, indent, "  $instance")
+        end
+    end
+end
+
+"""
+    inference([io::IO,] inference::Inference=active_inference())
+
+Print the contents of `inference` on `io`, which defaults to `stdout`: its working memory,
+agenda, and rule network.
+"""
+inference(inference::Inference=active_inference()) = Rules.inference(stdout, inference)
+
+function inference(io::IO, inference::Inference=active_inference())
+    println(io, "Inference:")
+    wm(io, inference; indent="  ")
+    print_agenda(io, inference; indent="  ")
+    println(io, "  Rule Network:")
+    for rule_node in inference.rule_nodes
+        print_network(io, rule_node, "    ")
+    end
+end
+
+#-------------------------------------------------------------------------------
+#
+# @inference macro
+#
+#-------------------------------------------------------------------------------
+
+"""
+Return code that evaluates `body` with `inference` as the current inference, and then
+restores the previous one, even if `body` throws an error.
+"""
+function with_inference_expr(inference, body)
+    quote
+        old_inference = current_inference
+        current_inference!($inference)
+        try
+            $(esc(body))
+        finally
+            current_inference!(old_inference)
+        end
+    end
+end
+
+"""
+    @inference begin
+        <body>
+    end
+
+Execute the body within a new inference environment, and return its value. This is the
+easiest way to ensure a new, clean inference environment.
+"""
+macro inference(body)
+    with_inference_expr(:(Inference()), body)
+end
+
+"""
+    @inference <inference> begin
+        <body>
+    end
+
+Execute the body within the specified inference environment, and return its value.
+"""
+macro inference(inference, body)
+    with_inference_expr(esc(inference), body)
+end

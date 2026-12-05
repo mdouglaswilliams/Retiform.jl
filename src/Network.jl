@@ -24,8 +24,22 @@ Every node has an `id`, a vector of `successors` to which it passes matches, and
 """
 abstract type AbstractNode end
 
-"Print the contents of `node` on `io`, which defaults to `stdout`, for debugging."
-print_node(node::AbstractNode) = print_node(stdout, node)
+"""
+    print_node([io::IO,] node::AbstractNode; indent="")
+
+Print the contents of `node` on `io`, which defaults to `stdout`, for debugging. Each line
+starts with `indent`.
+"""
+print_node(node::AbstractNode; indent="") = print_node(stdout, node; indent)
+
+"Print the matches of `node` on `io`, if there are any."
+function print_matches(io::IO, node::AbstractNode, indent)
+    isempty(node.matches) && return
+    println(io, indent, "  Matches:")
+    for (i, match) in enumerate(node.matches)
+        println(io, indent, "    $i: $match")
+    end
+end
 
 # MatchNode
 
@@ -51,15 +65,10 @@ struct MatchNode <: AbstractNode
     n::Base.RefValue{Int64}
 end
 
-function print_node(io::IO, node::MatchNode)
-    println(io, "Match node: $(node.id)")
-    println(io, "  n = $(node.n[])")
-    if length(node.matches) != 0
-        println(io, "  Matches:")
-        for (i, match) in enumerate(node.matches)
-            println(io, "    $i: $match")
-        end
-    end
+function print_node(io::IO, node::MatchNode; indent="")
+    println(io, indent, "Match node: $(node.id)")
+    println(io, indent, "  n = $(node.n[])")
+    print_matches(io, node, indent)
 end
 
 # JoinNodes
@@ -97,14 +106,9 @@ struct BindingJoinNode <: JoinNode
     edge_weights::Dict{AbstractNode, Int64}
 end
 
-function print_node(io::IO, node::BindingJoinNode)
-    println(io, "Binding join node: $(node.id)")
-    if length(node.matches) != 0
-        println(io, "  Matches:")
-        for (i, match) in enumerate(node.matches)
-            println(io, "    $i: $match")
-        end
-    end
+function print_node(io::IO, node::BindingJoinNode; indent="")
+    println(io, indent, "Binding join node: $(node.id)")
+    print_matches(io, node, indent)
 end
 
 """
@@ -136,17 +140,13 @@ struct ExistentialJoinNode <: JoinNode
     counts::Counts
 end
 
-function print_node(io::IO, node::ExistentialJoinNode)
-    println(io, "Existential join node: $(node.id)")
-    if length(node.matches) != 0
-        println(io, "  Matches:")
-        for (i, match) in enumerate(node.matches)
-            println(io, "    $i: $match")
-        end
-        println(io, "  Counts:")
-        for (key, value) in node.counts.table
-            println(io, "    $key: $value")
-        end
+function print_node(io::IO, node::ExistentialJoinNode; indent="")
+    println(io, indent, "Existential join node: $(node.id)")
+    isempty(node.matches) && return
+    print_matches(io, node, indent)
+    println(io, indent, "  Counts:")
+    for (key, value) in node.counts.table
+        println(io, indent, "    $key: $value")
     end
 end
 
@@ -172,14 +172,27 @@ struct RuleNode <: AbstractNode
     rule::Rule
 end
 
-function print_node(io::IO, node::RuleNode)
-    println(io, "Rule node: $(node.id)")
-    if length(node.matches) != 0
-        println(io, "  Matches:")
-        for (i, match) in enumerate(node.matches)
-            println(io, "    $i: $match")
-        end
-    end
+function print_node(io::IO, node::RuleNode; indent="")
+    println(io, indent, "Rule node: $(node.id)")
+    print_matches(io, node, indent)
+end
+
+"""
+    print_network(io::IO, node::AbstractNode, indent="")
+
+Print `node` and the nodes that feed it on `io`, indenting each level by two more spaces.
+"""
+print_network(io::IO, node::MatchNode, indent="") = print_node(io, node; indent)
+
+function print_network(io::IO, node::JoinNode, indent="")
+    print_node(io, node; indent)
+    isnothing(node.left) || print_network(io, node.left, indent * "  ")
+    isnothing(node.right) || print_network(io, node.right, indent * "  ")
+end
+
+function print_network(io::IO, node::RuleNode, indent="")
+    print_node(io, node; indent)
+    print_network(io, node.join_node, indent * "  ")
 end
 
 """
