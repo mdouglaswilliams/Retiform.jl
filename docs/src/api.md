@@ -37,6 +37,7 @@ retract
 succeed
 fail
 stop_simulation
+ConstraintError
 ```
 
 ## Facts, patterns, and assertions

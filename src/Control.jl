@@ -20,6 +20,70 @@
 # ------------------------------------------------------------------------------
 
 # ------------------------------------------------------------------------------
+# Constraint errors
+# ------------------------------------------------------------------------------
+
+"""
+    ConstraintError <: Exception
+
+An error thrown by a rule's constraint while the engine was matching facts.
+
+The engine takes the constraint to be false, so that the rule network stays consistent,
+and finishes what it was doing. It then throws a `ConstraintError`. If it was asserting a
+fact, it first retracts it again, so the fact is not in working memory.
+
+# Fields
+- `context::String`: what the engine was doing
+- `exception`: the exception that the constraint threw
+- `backtrace`: where the constraint threw it
+"""
+struct ConstraintError <: Exception
+    context::String
+    exception::Any
+    backtrace::Any
+end
+
+function Base.showerror(io::IO, e::ConstraintError)
+    println(io, "ConstraintError: a constraint threw an error ", e.context, ":")
+    showerror(io, e.exception, e.backtrace)
+end
+
+"""
+    check_constraint(func::Function, args...)::Bool
+
+Call the constraint function `func` and return its result, which must be a `Bool`. If it
+throws an error, return `false`, and record the error in the current inference unless one
+is already recorded. See [`ConstraintError`](@ref).
+"""
+function check_constraint(func::Function, args...)::Bool
+    try
+        result = func(args...)
+        result isa Bool || throw(TypeError(:constraint, "", Bool, result))
+        return result
+    catch e
+        inference = active_inference()
+        if isnothing(inference.constraint_error)
+            inference.constraint_error = (e, catch_backtrace())
+        end
+        return false
+    end
+end
+
+"""
+    throw_constraint_error(context::String)
+
+Throw a [`ConstraintError`](@ref) for the error recorded in the current inference, if
+there is one, and clear it. `context` says what the engine was doing.
+"""
+function throw_constraint_error(context::String)
+    inference = active_inference()
+    error = inference.constraint_error
+    isnothing(error) && return nothing
+    inference.constraint_error = nothing
+    throw(ConstraintError(context, error...))
+end
+
+# ------------------------------------------------------------------------------
 # Assert
 #
 # @posit(clause)
@@ -45,6 +109,7 @@ inference - because assert(::Fact) would have returned the existing assertion.
 1. Trace ">>> f-<sequence?: <fact>"
 2. Add assertion to assertion indexes
 3. Propagate match to match nodes for the predicate
+4. If a constraint threw an error, remove the assertion and throw a ConstraintError
 """
 function assert(assertion::Assertion)::Assertion
     # Trace assertion
@@ -58,6 +123,11 @@ function assert(assertion::Assertion)::Assertion
                           assertion.fact.predicate,
                           MatchNode[])
         match_assertion(match_node, assertion)
+    end
+    # If a constraint threw an error, remove the assertion and throw it
+    if !isnothing(inference.constraint_error)
+        remove_assertion(assertion)
+        throw_constraint_error("while asserting $(assertion.fact), so it was not asserted")
     end
     return assertion
 end
@@ -180,6 +250,19 @@ function retract(assertion::Assertion)::Nothing
         @warn "retract: Assertion not found in current environment" assertion
         return nothing
     end
+    remove_assertion(assertion)
+    throw_constraint_error("while retracting $(assertion.fact)")
+    return nothing
+end
+
+"""
+    remove_assertion(assertion::Assertion)
+
+Remove the assertion from working memory and propagate the unmatch, without checking that
+it is in working memory or for constraint errors.
+"""
+function remove_assertion(assertion::Assertion)
+    inference = active_inference()
     # Trace retraction
     @inference_trace("<<< f-$(assertion.seq): $(assertion.fact)")
     # Remove assertion from the indexes
@@ -366,26 +449,40 @@ after the inference has started.
 Backward chaining is not implemented yet, so throw an `ArgumentError`, and change nothing,
 if the ruleset has a backward rule.
 
+If a constraint throws an error while a rule is matched against working memory, the
+constraint is taken to be false. The rest of the ruleset is still activated, and then a
+[`ConstraintError`](@ref) is thrown.
+
 1. Check that there are no backward rules
-2. Activate the ruleset rules
+2. Activate the ruleset rules, keeping the first constraint error
 3. Assert the ruleset initial facts
-4. Return nothing
+4. Throw the constraint error, if there was one
+5. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
+    inference = active_inference()
     # Check that there are no backward rules
     for rule in ruleset.rules
         rule.direction === :backward &&
             throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
                                 "backward chaining is not implemented yet"))
     end
-    # Activate the ruleset rules
+    # Activate the ruleset rules, keeping the first constraint error
+    error = nothing
     for rule in ruleset.rules
-        activate_rule(rule, active_inference().initial_join, reuse_nodes)
+        activate_rule(rule, inference.initial_join, reuse_nodes)
+        if isnothing(error) && !isnothing(inference.constraint_error)
+            error = ConstraintError("while activating rule $(rule.name)",
+                                    inference.constraint_error...)
+        end
+        inference.constraint_error = nothing
     end
     # Assert the ruleset initial facts
     for fact in ruleset.facts
         assert(fact)
     end
+    # Throw the constraint error, if there was one
+    isnothing(error) || throw(error)
     return nothing
 end
 
@@ -507,7 +604,7 @@ function match_assertion(match_node::MatchNode, assertion::Assertion)
     if !isnothing(bindings)
         variables = precondition.clause.match_variables
         for func in precondition.match_functions
-            if !func((bindings[v] for v in variables)...)
+            if !check_constraint(func, (bindings[v] for v in variables)...)
                 bindings = nothing
                 break
             end
@@ -1064,7 +1161,7 @@ function join_matches(left_match::Match, right_match::Match, join_node::JoinNode
     assertions = (right_match.assertions..., left_match.assertions...)
     bindings = merge_bindings(left_match.bindings, right_match.bindings)
     for func in join_node.join_functions
-        func(bindings) || return nothing
+        check_constraint(func, bindings) || return nothing
     end
     joined_match = Match(assertions, bindings)
     return joined_match
@@ -1165,6 +1262,7 @@ function start_inference(inference::Inference=active_inference(); iterations=not
         # already done so
         if isempty(inference.initial_join.matches)
             propagate_match_to_successors(null_match, inference.initial_join)
+            throw_constraint_error("while starting the inference")
         end
         # Main loop
         try

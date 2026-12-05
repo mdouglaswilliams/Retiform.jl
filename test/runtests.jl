@@ -693,6 +693,70 @@ using Test
             @test length(only(values(inference.match_index))) == 1
         end
 
+        # A constraint that throws an error, or returns something other than a Bool, is
+        # taken to be false. Then the assertion is undone and a ConstraintError thrown.
+        rules = Rules.Ruleset(:errors)
+        Rules.@rule (number, rules) begin
+            n(_x)
+            =>
+            nothing
+        end
+        Rules.@rule (third, rules) begin
+            n(_x:(_x % 3 == 0))
+            =>
+            nothing
+        end
+        Rules.@rule (unblocked, rules) begin
+            n(_x)
+            no(blocked(_y > _x))
+            =>
+            nothing
+        end
+        Rules.@rule (truthy, rules) begin
+            t(_x:(_x + 1))
+            =>
+            nothing
+        end
+        thrown(f) = try f(); nothing catch e e end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.start_inference()
+            Rules.@posit n(3)
+            agenda() = sort(string.(only(values(inference.agenda))))
+            before = agenda()
+            @test length(before) == 3
+            for (fact, exception) in ((:(n(foo)), MethodError),
+                                      (:(blocked(foo)), MethodError),
+                                      (:(t(1)), TypeError))
+                e = thrown(() -> Rules.assert(fact.args[1], fact.args[2:end]...))
+                @test e isa Rules.ConstraintError
+                @test e.exception isa exception
+                @test startswith(sprint(showerror, e),
+                                 "ConstraintError: a constraint threw an error while " *
+                                 "asserting $fact, so it was not asserted:\n")
+                @test facts(inference) == Set([F(:n, 3)])
+                @test agenda() == before
+                @test isnothing(inference.constraint_error)
+            end
+            # Matching still works after an error
+            Rules.@posit n(6)
+            @test length(agenda()) == 6
+        end
+
+        # A constraint that throws while a ruleset is matched against working memory
+        # leaves it active, with the constraint taken to be false
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.@posit n(foo)
+            e = thrown(() -> Rules.activate(rules))
+            @test e isa Rules.ConstraintError
+            @test e.context == "while activating rule third"
+            @test length(inference.rule_nodes) == 4
+            Rules.start_inference()
+            @test inference.cycle == 2 # number and unblocked
+        end
+
         # Rules whose constraints are written the same way, but use different values, do
         # not share a match node
         fired = Any[]
