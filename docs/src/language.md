@@ -186,7 +186,8 @@ once. If one of its facts is retracted before it runs, it is removed from the ag
 
 ## Limitations
 
-- Backward chaining is not implemented.
+- Backward chaining is not implemented. Activating a ruleset with a backward rule throws
+  an `ArgumentError`.
 - `no` and `all` are the only existentials.
 - Defining a rule a second time adds a copy rather than replacing it.
 - A pattern cannot match `nothing` by name.

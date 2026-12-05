@@ -288,6 +288,14 @@ using Test
         @test rule.pragmas == IdDict(:priority => 1, :other => :value)
         @test isnothing(rule.action)
 
+        # A ruleset with a backward rule can't be activated yet, and nothing is changed
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            @test_throws ArgumentError Rules.activate(rules)
+            @test isempty(inference.rule_nodes)
+            @test isempty(inference.match_index)
+        end
+
         Rules.@facts (initial, rules) begin
             p(bob, "al", 1, -2.5, true)
             p(bob, _)

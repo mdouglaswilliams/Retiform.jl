@@ -363,11 +363,21 @@ Activate a ruleset in the current environment. Its rules match the facts already
 working memory as well as those asserted later, and a ruleset can be activated before or
 after the inference has started.
 
-1. Activate the ruleset rules
-2. Assert the ruleset initial facts
-3. Return nothing
+Backward chaining is not implemented yet, so throw an `ArgumentError`, and change nothing,
+if the ruleset has a backward rule.
+
+1. Check that there are no backward rules
+2. Activate the ruleset rules
+3. Assert the ruleset initial facts
+4. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
+    # Check that there are no backward rules
+    for rule in ruleset.rules
+        rule.direction === :backward &&
+            throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
+                                "backward chaining is not implemented yet"))
+    end
     # Activate the ruleset rules
     for rule in ruleset.rules
         activate_rule(rule, active_inference().initial_join, reuse_nodes)
