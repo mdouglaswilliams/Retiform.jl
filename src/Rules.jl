@@ -29,5 +29,6 @@ include("Factoid.jl")
 include("Assertion.jl")
 include("Bindings.jl")
 include("Counts.jl")
+include("Unify.jl")
 
 end # module Rules

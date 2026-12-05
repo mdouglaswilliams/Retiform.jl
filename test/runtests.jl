@@ -168,4 +168,34 @@ using Test
         @test delete!(counts, match(1)) === counts
         @test counts[match(1)] == 0
     end
+
+    @testset "Unify" begin
+        unify(p, f, bindings...) = Rules.unify(Pattern(:p, p), Fact(:p, f), bindings...)
+        x = Rules.extend(Rules.null_bindings, :_x, :bob)
+
+        # Constants and wildcards match without binding anything.
+        for (p, f) in (((), ()), ((:bob, "al", 1), (:bob, "al", 1)), ((1,), (1.0,)),
+                       ((NaN,), (NaN,)), ((:_, :_), (:bob, :al)),
+                       ((:bob, :__), (:bob, :al, 1)))
+            @test unify(p, f) == Rules.null_bindings
+        end
+        for (p, f) in (((:bob,), (:al,)), ((:bob,), ("bob",)), ((true,), (1,)),
+                       ((0.0,), (-0.0,)), ((), (:bob,)), ((:bob,), (:bob, :al)),
+                       ((:bob, :al), (:bob,)), ((:bob, :__), (:bob,)))
+            @test unify(p, f) === nothing
+        end
+        @test Rules.unify(Pattern(:p, (:bob,)), Fact(:q, (:bob,))) === nothing
+
+        # Variables are bound once, and must then match their value.
+        @test unify((:_x, :al), (:bob, :al)) == x
+        @test unify((:_x, :_x), (:bob, :bob)) == x
+        @test unify((:_x, :_x), (:bob, :al)) === nothing
+        @test unify((:_x, :_x), (1, true)) === nothing
+        @test unify((:_x, :_x), (1, 1.0)) !== nothing
+        @test unify((:_x, :_y), (:bob, :al), x) == Rules.extend(x, :_y, :al)
+        @test unify((:_x,), (:al,), x) === nothing
+        @test length(x) == 1
+
+        @test_throws ArgumentError unify((:__, :al), (:bob, :al))
+    end
 end
