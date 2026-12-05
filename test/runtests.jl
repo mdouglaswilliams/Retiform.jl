@@ -111,6 +111,9 @@ using Test
         @test xy == Rules.extend(Rules.extend(Rules.Bindings(), :_y, :al), :_x, 1)
         @test_throws KeyError x[:_y]
         @test_throws ArgumentError Rules.extend(x, :_x, 2)
+        for s in (:bob, :_, :__)
+            @test_throws ArgumentError Rules.extend(x, s, 2)
+        end
     end
 
     @testset "Matches" begin
@@ -127,5 +130,21 @@ using Test
         bindings = Rules.extend(Rules.null_bindings, :_x, 1)
         @test string(Rules.Match(a[1:2], bindings)) == "([f-1, f-2], {_x=>1(Int64)})"
         @test string(Rules.null_match) == "([], {})"
+
+        # Equal matches are one set entry, whatever order their variables were bound in.
+        xy = Rules.extend(bindings, :_y, NaN)
+        yx = Rules.extend(Rules.extend(Rules.null_bindings, :_y, NaN), :_x, 1)
+        @test match(a) == match(copy(a))
+        @test isequal(Rules.Match(a, xy), Rules.Match(a, yx))
+        @test length(Set([Rules.Match(a, xy), Rules.Match(a, yx)])) == 1
+        @test match(a) != match(a[1:2])
+        @test match(a) != match(reverse(a))
+        @test match(a) != Rules.Match(a, bindings)
+
+        # A match does not change with the vector it was made from.
+        assertions = a[1:2]
+        m = match(assertions)
+        push!(assertions, a[3])
+        @test m == match(a[1:2])
     end
 end

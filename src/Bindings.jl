@@ -27,9 +27,11 @@ const Bindings = Base.ImmutableDict{Symbol, Any}
 
 Return new bindings that add `variable => value` to `bindings`, which is left unchanged.
 
-Throws an `ArgumentError` if `variable` is already bound.
+Throws an `ArgumentError` if `variable` is not a variable symbol or is already bound; see
+[`isvariable`](@ref).
 """
 function extend(bindings::Bindings, variable::Symbol, value)
+    isvariable(variable) || throw(ArgumentError("$variable is not a variable"))
     haskey(bindings, variable) && throw(ArgumentError("$variable is already bound"))
     # This constructor is not documented by Base, so it is only used here.
     Base.ImmutableDict(bindings, variable => value)
@@ -41,14 +43,23 @@ const null_bindings = Bindings()
 # Matches
 
 """
-    Match(assertions::Vector{Assertion}, bindings::Bindings)
+    Match(assertions, bindings::Bindings)
 
-A list of assertions and the bindings that unify them.
+A sequence of assertions and the bindings that unify them. The assertions are stored as a
+tuple, so a match cannot be modified. Matches are compared and hashed by value.
 """
 struct Match
-    assertions::Vector{Assertion}
+    assertions::Tuple{Vararg{Assertion}}
     bindings::Bindings
+
+    Match(assertions, bindings::Bindings) = new(Tuple(assertions), bindings)
 end
+
+# As for facts, isequal must agree with hash.
+Base.:(==)(x::Match, y::Match) = x.assertions == y.assertions && x.bindings == y.bindings
+Base.isequal(x::Match, y::Match) = isequal(x.assertions, y.assertions) &&
+                                   isequal(x.bindings, y.bindings)
+Base.hash(x::Match, h::UInt) = hash(x.bindings, hash(x.assertions, hash(Match, h)))
 
 function Base.show(io::IO, match::Match)
     pairs = ["$variable=>$value($(typeof(value)))" for (variable, value) in match.bindings]
@@ -56,7 +67,7 @@ function Base.show(io::IO, match::Match)
 end
 
 "The match with no assertions and no bindings."
-const null_match = Match(Assertion[], null_bindings)
+const null_match = Match((), null_bindings)
 
 """
     issuffix(x::Match, y::Match)
