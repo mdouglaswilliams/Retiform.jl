@@ -671,6 +671,40 @@ using Test
             @test occursin("R2: first", dot)
         end
 
+        # Quotes and backslashes in labels are escaped
+        rules = Rules.Ruleset(:quotes)
+        Rules.@rule (quoted, rules) begin
+            _p = p("al", _x:(_x != "a\\b"))
+            q(_y:(_y != "\"" * _x))
+            no(r(_z != _y * "\""))
+            =>
+            nothing
+        end
+        Rules.@inference begin
+            Rules.activate(rules)
+            path, io = mktemp()
+            close(io)
+            Rules.graph_network(path; title="\"Quotes\"")
+            # GraphViz, if it is installed, can read the file
+            if !isnothing(Sys.which("dot"))
+                @test success(pipeline(`$(Sys.which("dot")) -Tsvg $path`, stdout=devnull))
+            end
+            lines = readlines(path)
+            rm(path)
+            # Every quote is within a label, and a label holds the original text
+            label = r"label=\"((?:[^\"\\]|\\.)*)\""
+            @test !any(contains('"'), replace.(lines, label => ""))
+            unescape(s) = replace(s, r"\\(.)" => m -> m[2] == 'n' ? "\n" : m[2:2])
+            labels = [unescape(m[1]) for line in lines for m in eachmatch(label, line)]
+            @test length(labels) == 9 # title, R1, J1 to J4, M1 to M3
+            clauses = [p.clause for p in only(rules.rules).preconditions]
+            @test "\"Quotes\"" in labels
+            @test "M1: _p = p(\"al\", _x)\n$(repr(only(clauses[1].match_constraints)))" in
+                  labels
+            @test "J3: join\n$(repr(only(clauses[2].join_constraints)))" in labels
+            @test "J4: join (no)\n$(repr(only(clauses[3].join_constraints)))" in labels
+        end
+
         # A rule that uses the same pattern twice shares one match node between its
         # preconditions, but still adds one rule instance for each match.
         fired = Any[]

@@ -1299,6 +1299,17 @@ end
 #-------------------------------------------------------------------------------
 
 """
+    dot_label(lines...)
+
+Return a quoted GraphViz string for a label with the given lines. Backslashes and quotes
+in the lines are escaped, so that a string constant in a pattern doesn't end the label.
+"""
+function dot_label(lines...)
+    escaped = (replace(string(line), '\\' => "\\\\", '"' => "\\\"") for line in lines)
+    return "\"" * join(escaped, "\\n") * "\""
+end
+
+"""
     graph_network(filename; title="")
 
 Generate a GraphViz dot file with the given file name to visualize the rule
@@ -1311,14 +1322,14 @@ function graph_network(filename; title="")
     open(filename, "w") do f
         println(f, "digraph G {")
         if length(title) != 0
-            println(f,"  label=\"$title\";")
+            println(f, "  label=$(dot_label(title));")
             println(f,"  labelloc=t;")
             println(f,"  fontsize=24;")
         end
         for rule_node in inference.rule_nodes
-            label = "$(rule_node.id): $(rule_node.rule.name)"
+            label = dot_label("$(rule_node.id): $(rule_node.rule.name)")
             shape = rule_node.rule.direction === :forward ? "invhouse" : "house"
-            println(f, "  node$(objectid(rule_node)) [shape=$shape, label=\"$label\"];")
+            println(f, "  node$(objectid(rule_node)) [shape=$shape, label=$label];")
             graph_join_node(f, rule_node.join_node, rule_node, node_table, edge_table)
         end
         println(f, "}")
@@ -1329,14 +1340,13 @@ end
 function graph_join_node(f, join_node::BindingJoinNode, successor_node::AbstractNode,
                          node_table::Set{UInt64}, edge_table::Set{Tuple{UInt64, UInt64}})
     id = objectid(join_node)
-    label = "$(join_node.id): join"
     if id ∉ node_table
+        lines = ["$(join_node.id): join"]
         if !isnothing(join_node.right)
             clause = join_node.right.precondition.clause
-            strings = [repr(expr) for expr in clause.join_constraints]
-            label *= "\\n$(join(strings, "\\n"))"
+            push!(lines, (repr(expr) for expr in clause.join_constraints)...)
         end
-        println(f, "  node$id [label=\"$label\"];")
+        println(f, "  node$id [label=$(dot_label(lines...))];")
     end
     if (id, objectid(successor_node)) ∉ edge_table
         if join_node.edge_weights[successor_node] == 1
@@ -1360,13 +1370,12 @@ function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::Abst
                          node_table::Set{UInt64}, edge_table::Set{Tuple{UInt64, UInt64}})
     id = objectid(join_node)
     if id ∉ node_table
-        label = "$(join_node.id): join ($(join_node.existential))"
+        lines = ["$(join_node.id): join ($(join_node.existential))"]
         if !isnothing(join_node.right)
             clause = join_node.right.precondition.clause
-            strings = [repr(expr) for expr in clause.join_constraints]
-            label *= "\\n$(join(strings, "\\n"))"
+            push!(lines, (repr(expr) for expr in clause.join_constraints)...)
         end
-        println(f, "  node$id [label=\"$label\"];")
+        println(f, "  node$id [label=$(dot_label(lines...))];")
     end
     if (id, objectid(successor_node)) ∉ edge_table
         println(f, "  node$id -> node$(objectid(successor_node))")
@@ -1388,16 +1397,14 @@ function graph_match_node(f, match_node::MatchNode, successor_node::AbstractNode
     if id ∉ node_table
         precondition = match_node.precondition
         clause = precondition.clause
-        node_id = match_node.id
         shape = precondition.goal ? "hexagon" : "box"
-        label = repr(precondition.match_pattern)
-        strings = [repr(expr) for expr in clause.match_constraints]
-        label *= "\\n$(join(strings, "\\n"))"
-        if isnothing(precondition.variable)
-            println(f, "  node$id [shape=$shape, label=\"$node_id: $label\"];")
-        else
-            println(f, "  node$id [shape=$shape, label=\"$node_id: $(precondition.variable) = $label\"];")
+        pattern = repr(precondition.match_pattern)
+        if !isnothing(precondition.variable)
+            pattern = "$(precondition.variable) = $pattern"
         end
+        label = dot_label("$(match_node.id): $pattern",
+                          (repr(expr) for expr in clause.match_constraints)...)
+        println(f, "  node$id [shape=$shape, label=$label];")
     end
     if (id, objectid(successor_node)) ∉ edge_table
         println(f, "  node$id -> node$(objectid(successor_node))")
