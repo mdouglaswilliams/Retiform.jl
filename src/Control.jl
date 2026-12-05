@@ -535,10 +535,13 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
     previous_join_node = initial_join_node
     for precondition in rule.preconditions
         # Get/create match node. A new one has no successors yet, so matching only fills
-        # in its matches and count.
+        # in its matches and count. It is only given the facts with its predicate, as
+        # asserting does: its count, used by all(...), is of those facts.
         match_node, match_node_found = get_match_node(precondition, reuse_nodes)
         if !match_node_found
+            predicate = precondition.match_pattern.predicate
             for assertion in values(inference.working_memory)
+                assertion.fact.predicate === predicate || continue
                 match_assertion(match_node, assertion)
             end
         end

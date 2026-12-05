@@ -831,6 +831,25 @@ using Test
             @test inference.cycle == 2 # number and unblocked
         end
 
+        # A rule activated after facts are asserted counts only the facts with its
+        # pattern's predicate for all(...)
+        fired = Any[]
+        rules = Rules.Ruleset(:all_later)
+        Rules.@rule (all_positive, rules) begin
+            all(p(_x:(_x > 0)))
+            =>
+            push!(fired, :all_positive)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.@posit p(1)
+            Rules.@posit other(1)
+            Rules.activate(rules)
+            @test only(inference.match_index[:p]).n[] == 1
+            Rules.start_inference()
+            @test fired == [:all_positive]
+        end
+
         # Activating a ruleset again only activates the rules added to it since, and
         # asserts its initial facts again
         fired = Any[]
