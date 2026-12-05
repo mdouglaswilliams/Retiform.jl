@@ -29,9 +29,9 @@ network, and its agenda of rule instances.
 - `initial_join::JoinNode`: initial join node for the rule network
 - `rule_nodes::Vector{RuleNode}`: list of rule nodes
 - `agenda::SortedDict`: agenda of rule instances by priority, highest first
-- `rule::Union{Nothing, Rule}`: currently executing rule or nothing
 - `strategy::Symbol`: agenda ordering strategy (:depth)
-- `when_equal::Symbol`: ordering of rule instances whose priority is equal (:after)
+- `when_equal::Symbol`: whether a new rule instance goes `:after` or `:before` those of the
+  same priority and sort key (:after)
 - `next_match_node_seq::UInt16`: next match node id sequence number
 - `next_join_node_seq::UInt16`: next join node id sequence number
 - `next_rule_node_seq::UInt16`: next rule node id sequence number
@@ -48,7 +48,6 @@ mutable struct Inference
     const initial_join::JoinNode
     const rule_nodes::Vector{RuleNode}
     const agenda::SortedDict{Int64, Vector{RuleInstance}, typeof(Base.Order.Reverse)}
-    rule::Union{Nothing, Rule}
     strategy::Symbol
     when_equal::Symbol
     next_match_node_seq::UInt16
@@ -69,7 +68,6 @@ mutable struct Inference
                                       Dict{AbstractNode, Int64}()),
                       RuleNode[],
                       SortedDict{Int64, Vector{RuleInstance}}(Base.Order.Reverse),
-                      nothing,
                       :depth,
                       :after,
                       UInt16(1),
@@ -99,12 +97,28 @@ function active_inference()::Inference
     return current_inference
 end
 
+"The agenda ordering strategies accepted by [`set_inference_strategy!`](@ref)."
+const INFERENCE_STRATEGIES = (:depth, :breadth, :random, :complexity, :simplicity, :order)
+
 """
     set_inference_strategy!(strategy::Symbol, when_equal::Symbol=:after)
 
 Set the agenda ordering strategy of the current inference.
+
+Within a priority, rule instances are ordered by `strategy`, one of
+$(join(("`:$s`" for s in INFERENCE_STRATEGIES), ", ")). A new rule instance goes after
+those with the same sort key if `when_equal` is `:after`, and before them if it is
+`:before`. Throw an `ArgumentError` for any other value.
+
+The strategy applies to rule instances added from then on; those already on the agenda
+keep their order.
 """
 function set_inference_strategy!(strategy::Symbol, when_equal::Symbol=:after)
+    strategy in INFERENCE_STRATEGIES ||
+        throw(ArgumentError("Unknown strategy :$strategy; expected one of " *
+                            join((":$s" for s in INFERENCE_STRATEGIES), ", ")))
+    when_equal in (:after, :before) ||
+        throw(ArgumentError("Unknown when_equal :$when_equal; expected :after or :before"))
     inference = active_inference()
     inference.strategy = strategy
     inference.when_equal = when_equal

@@ -288,7 +288,6 @@ function get_join_node(left::JoinNode,
     # Return an existing join node, if found
     if reuse_nodes && isempty(precondition.join_functions)
         for node in left.successors
-            # isa(node, JoinNode) || continue
             if !isa(node, JoinNode)
                 continue
             end
@@ -544,9 +543,16 @@ function propagate_match end
 """
     propagate_match_to_successors(match::Match, node::AbstractNode)
 
-Add match to node matches and propagate to the node successors.
+Add match to node matches and propagate to the node successors. Do nothing if the node
+already has the match.
+
+A match can reach a node twice when a rule uses the same pattern twice, as both of its
+preconditions then share one match node. The second arrival is ignored, so the rule
+instance is added to the agenda only once.
 """
 function propagate_match_to_successors(match::Match, node::AbstractNode)
+    # Do nothing if the node already has the match
+    match ∈ node.matches && return nothing
     # Add match to node matches
     add_match(match, node)
     # Propagate match to successor nodes
@@ -572,7 +578,6 @@ function propagate_match(right_match::Match, source::MatchNode, target::BindingJ
     for left_match in target.left.matches
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
-        # isnothing(joined_match) && continue # Do nothing if no join
         if isnothing(joined_match)
             continue
         end
@@ -619,7 +624,6 @@ function propagate_match(right_match::Match, source::MatchNode, target::Existent
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
         # Update the left match count, which either stays the same or goes up by 1)
-        # isnothing(joined_match) || increment!(target.counts, left_match)
         if !isnothing(joined_match)
             increment!(target.counts, left_match)
         end
@@ -657,7 +661,6 @@ function propagate_match(left_match::Match, source::JoinNode, target::BindingJoi
     for right_match in target.right.matches
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
-        # isnothing(joined_match) && continue # do nothing if no join
         if isnothing(joined_match)
             continue
         end
@@ -679,7 +682,6 @@ function propagate_match(left_match::Match, source::JoinNode, target::Existentia
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
         # Update the left match count
-        # isnothing(joined_match) || (count += 1)
         if !isnothing(joined_match)
             count += 1
         end
@@ -882,7 +884,6 @@ function unpropagate_match(right_match::Match, source::MatchNode, target::Existe
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
         # Update the left match count (either stay the same or go down by 1)
-        # isnothing(joined_match) || decrement!(target.counts, left_match)
         if !isnothing(joined_match)
             decrement!(target.counts, left_match)
         end
@@ -1044,28 +1045,12 @@ Execute a rule instance by applying the rule action to the values of its action
 variables, in order, from the instance bindings.
 """
 function apply(rule_instance::RuleInstance)
-    # @inference_trace("=== $rule_instance")
     rule = rule_instance.rule
     bindings = rule_instance.match.bindings
     # All the clauses of a rule share its action variables
     variables = isempty(rule.preconditions) ? Symbol[] :
                 first(rule.preconditions).clause.action_variables
     apply(rule, Any[bindings[v] for v in variables]) # from Rule_DSL.jl
-end
-
-"""
-    assertion_matches(node::AbstractNode, assertion::Assertion)
-
-Returns a list of the matches in the node for the assertion.
-"""
-function assertion_matches(node::AbstractNode, assertion::Assertion)
-    matches = Match[]
-    for match in node.matches
-        if assertion in match.assertions
-            push!(matches, match)
-        end
-    end
-    return matches
 end
 
 # ------------------------------------------------------------------------------
@@ -1078,7 +1063,6 @@ end
 function agenda_add!(rule_instance::RuleInstance, func::Function)
     @inference_trace("==> $rule_instance")
     priority = rule_instance.priority
-    # key = rule_instance.key
     queue = get!(active_inference().agenda, priority, RuleInstance[])
     # Add new rule instance at the end
     push!(queue, rule_instance)

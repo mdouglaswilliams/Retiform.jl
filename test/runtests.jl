@@ -398,6 +398,12 @@ using Test
         Rules.@inference outer begin
             Rules.set_inference_strategy!(:breadth)
             @test (outer.strategy, outer.when_equal) == (:breadth, :after)
+            Rules.set_inference_strategy!(:order, :before)
+            @test (outer.strategy, outer.when_equal) == (:order, :before)
+            # Unknown values are rejected, and the strategy is left unchanged
+            @test_throws ArgumentError Rules.set_inference_strategy!(:complexty)
+            @test_throws ArgumentError Rules.set_inference_strategy!(:depth, :during)
+            @test (outer.strategy, outer.when_equal) == (:order, :before)
         end
         @test isnothing(Rules.current_inference)
 
@@ -615,6 +621,47 @@ using Test
             @test startswith(dot, "digraph G {")
             @test occursin("R2: first", dot)
         end
+
+        # A rule that uses the same pattern twice shares one match node between its
+        # preconditions, but still adds one rule instance for each match.
+        fired = Any[]
+        rules = Rules.Ruleset(:same)
+        Rules.@rule (same, rules) begin
+            p(_x)
+            p(_x)
+            =>
+            push!(fired, _x)
+        end
+        Rules.@inference begin
+            inference = Rules.active_inference()
+            Rules.activate(rules)
+            Rules.start_inference()
+            Rules.@posit p(1)
+            Rules.@posit p(2)
+            @test length(only(values(inference.agenda))) == 2
+            Rules.start_inference()
+            @test sort(fired) == [1, 2]
+            @test length(only(values(inference.match_index))) == 1
+        end
+    end
+
+    @testset "Fizz Buzz example" begin
+        # Run the example in its own module; it counts to 100 when it is loaded
+        output = mktemp() do path, io
+            redirect_stdout(io) do
+                Base.include(Module(), joinpath(@__DIR__, "..", "examples", "Fizzbuzz.jl"))
+            end
+            close(io)
+            read(path, String)
+        end
+        expected(n) = n % 15 == 0 ? "FIZZBUZZ" : n % 3 == 0 ? "FIZZ" :
+                      n % 5 == 0 ? "BUZZ" : string(n)
+        lines = split(output, '\n')
+        start = findfirst(==("strategy = :complexity"), lines)
+        @test !isnothing(start)
+        @test lines[start+1:start+100] == expected.(1:100)
+        @test all(isempty, lines[start+101:end])
+        @test isnothing(Rules.current_inference)
     end
 
     @testset "Ancestors example" begin
