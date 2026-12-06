@@ -1,7 +1,7 @@
 # RuleEngine.jl
 
-[![CI](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml)
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/Rules.jl/dev/)
+[![CI](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/)
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 
@@ -73,7 +73,7 @@ Working Memory: 4 entries
 
 ## Documentation
 
-The [documentation](https://mdouglaswilliams.github.io/Rules.jl/dev/) has a tutorial, a
+The [documentation](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/) has a tutorial, a
 reference for the rule language, a walk-through of the examples, the API reference, and
 notes on how the engine works. It is built with
 [Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this

@@ -17,11 +17,11 @@ makedocs(
     sitename = "RuleEngine.jl",
     authors = "M. Douglas Williams and other contributors",
     modules = [RuleEngine],
-    repo = Remotes.GitHub("mdouglaswilliams", "Rules.jl"),
+    repo = Remotes.GitHub("mdouglaswilliams", "RuleEngine.jl"),
     format = Documenter.HTML(
         # Plain file links work when the pages are opened from disk
         prettyurls = get(ENV, "CI", nothing) == "true",
-        canonical = "https://mdouglaswilliams.github.io/Rules.jl/dev/",
+        canonical = "https://mdouglaswilliams.github.io/RuleEngine.jl/dev/",
         edit_link = "main",
     ),
     pages = [
@@ -39,6 +39,6 @@ makedocs(
 # Publish to the gh-pages branch. This does nothing except on GitHub Actions, for a push to
 # main (published as dev) or for a version tag.
 deploydocs(
-    repo = "github.com/mdouglaswilliams/Rules.jl.git",
+    repo = "github.com/mdouglaswilliams/RuleEngine.jl.git",
     devbranch = "main",
 )
