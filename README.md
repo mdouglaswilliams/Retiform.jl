@@ -1,5 +1,8 @@
 # Rules.jl
 
+[![CI](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/Rules.jl/dev/)
+
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 
 You describe a problem as **facts** and **rules**. A rule's preconditions are patterns
