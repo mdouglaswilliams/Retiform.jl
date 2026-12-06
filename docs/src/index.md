@@ -1,7 +1,7 @@
-# Rules.jl
+# RuleEngine.jl
 
 ```@meta
-DocTestSetup = :(using Rules)
+DocTestSetup = :(using RuleEngine)
 ```
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
@@ -56,7 +56,7 @@ Version 0.1.0, in early development. The API may change.
 
 ## Installation
 
-Rules.jl is not registered. Clone its repository and, from its folder, run:
+RuleEngine.jl is not registered. Clone its repository and, from its folder, run:
 
 ```
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -66,7 +66,7 @@ To use it from another project, add it by path:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/Rules")
+Pkg.develop(path="path/to/RuleEngine")
 ```
 
 It needs Julia 1.10 or later, and is tested on Julia 1.13.

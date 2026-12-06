@@ -1,9 +1,9 @@
 # API Reference
 
-Every name that Rules.jl exports, grouped by use.
+Every name that RuleEngine.jl exports, grouped by use.
 
 ```@docs
-Rules
+RuleEngine
 ```
 
 ## Rulesets and rules

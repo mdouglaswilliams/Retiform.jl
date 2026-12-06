@@ -206,7 +206,7 @@ end
 Print the contents of `inference` on `io`, which defaults to `stdout`: its working memory,
 agenda, and rule network.
 """
-inference(inference::Inference=active_inference()) = Rules.inference(stdout, inference)
+inference(inference::Inference=active_inference()) = RuleEngine.inference(stdout, inference)
 
 function inference(io::IO, inference::Inference=active_inference())
     println(io, "Inference:")

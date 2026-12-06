@@ -2,7 +2,7 @@
 # and Applications, Tim O'Shea and Marc Eisenstadt, Harper & Row,
 # 1984, pp.45
 
-using Rules
+using RuleEngine
 
 # The rules of the game are: (1) move one ring at a time and (2)
 # never place a larger ring on top of a smaller ring.  The object

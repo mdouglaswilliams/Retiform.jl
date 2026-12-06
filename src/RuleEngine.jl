@@ -14,11 +14,11 @@
 # information.
 
 """
-    Rules
+    RuleEngine
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 """
-module Rules
+module RuleEngine
 
 using DataStructures: SortedDict
 using OrderedCollections: OrderedDict, OrderedSet
@@ -43,7 +43,7 @@ include("Network.jl")
 include("Inference.jl")
 include("Control.jl")
 
-"Print the Rules.jl greeting."
+"Print the RuleEngine.jl greeting."
 function greet()
     printstyled(raw"""
                  _______________       ____        _              _ _ 
@@ -57,7 +57,7 @@ function greet()
                   \_/____________/                                   
 
         A Hybrid Rule-Based Inference Engine and Language in Julia
-        Rules.jl Version 0.1.0 2026-12-05
+        RuleEngine.jl Version 0.1.0 2026-12-05
         """, color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)
 end
@@ -84,4 +84,4 @@ succeed() = throw(StopSimulation(true))
 to indicate failure."""
 fail() = throw(StopSimulation(false))
 
-end # module Rules
+end # module RuleEngine

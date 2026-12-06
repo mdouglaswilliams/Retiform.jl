@@ -1,7 +1,7 @@
 # The Rule Language
 
 ```@meta
-DocTestSetup = :(using Rules)
+DocTestSetup = :(using RuleEngine)
 ```
 
 ## Facts

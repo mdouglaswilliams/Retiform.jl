@@ -1,4 +1,4 @@
-using Rules
+using RuleEngine
 
 fizzbuzz_ruleset = Ruleset()
 

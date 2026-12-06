@@ -1,9 +1,9 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
-Rules = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
+RuleEngine = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
 
 [sources]
-Rules = {path = ".."}
+RuleEngine = {path = ".."}
 
 [compat]
 Documenter = "1"

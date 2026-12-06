@@ -1,4 +1,4 @@
-name = "Rules"
+name = "RuleEngine"
 uuid = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
 version = "0.1.0"
 authors = ["M. Douglas Williams <m.douglas.williams@gmail.com>", "and other contributors"]

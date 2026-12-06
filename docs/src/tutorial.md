@@ -1,12 +1,12 @@
 # Tutorial
 
 ```@meta
-DocTestSetup = :(using Rules)
+DocTestSetup = :(using RuleEngine)
 ```
 
 This tutorial builds a small program that keeps a shop's shelves stocked. It introduces
 facts, rules, constraints, existential patterns, retraction, tracing, and stopping an
-inference. Each step can be typed into the Julia REPL after `using Rules`.
+inference. Each step can be typed into the Julia REPL after `using RuleEngine`.
 
 ## Facts and a first rule
 

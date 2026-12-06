@@ -1,4 +1,4 @@
-# Rules.jl
+# RuleEngine.jl
 
 [![CI](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/Rules.jl/actions/workflows/CI.yml)
 [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/Rules.jl/dev/)
@@ -21,7 +21,7 @@ Version 0.1.0, in early development. The API may change.
 
 ## Installation
 
-Rules.jl is not registered. To try it, clone this repository and, from its folder, run:
+RuleEngine.jl is not registered. To try it, clone this repository and, from its folder, run:
 
 ```
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -31,7 +31,7 @@ To use it from another project, add it by path:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/Rules")
+Pkg.develop(path="path/to/RuleEngine")
 ```
 
 It needs Julia 1.10 or later. It's tested on Julia 1.13.
@@ -39,7 +39,7 @@ It needs Julia 1.10 or later. It's tested on Julia 1.13.
 ## Example
 
 ```julia
-using Rules
+using RuleEngine
 
 rules = Ruleset()
 

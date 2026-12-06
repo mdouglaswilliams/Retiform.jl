@@ -1,4 +1,4 @@
-# Build the Rules.jl documentation. From the project folder, run:
+# Build the RuleEngine.jl documentation. From the project folder, run:
 #
 #     julia --project=docs -e 'using Pkg; Pkg.instantiate()'
 #     julia --project=docs docs/make.jl
@@ -9,14 +9,14 @@
 # On GitHub Actions, the CI workflow also publishes the documentation to GitHub Pages.
 
 using Documenter
-using Rules
+using RuleEngine
 
-DocMeta.setdocmeta!(Rules, :DocTestSetup, :(using Rules); recursive=true)
+DocMeta.setdocmeta!(RuleEngine, :DocTestSetup, :(using RuleEngine); recursive=true)
 
 makedocs(
-    sitename = "Rules.jl",
+    sitename = "RuleEngine.jl",
     authors = "M. Douglas Williams and other contributors",
-    modules = [Rules],
+    modules = [RuleEngine],
     repo = Remotes.GitHub("mdouglaswilliams", "Rules.jl"),
     format = Documenter.HTML(
         # Plain file links work when the pages are opened from disk
