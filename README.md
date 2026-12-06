@@ -70,9 +70,11 @@ Working Memory: 4 entries
 
 ## Documentation
 
-The documentation has a tutorial, a reference for the rule language, a walk-through of the
-examples, the API reference, and notes on how the engine works. It is built with
-[Documenter.jl](https://documenter.juliadocs.org). To build it, run this from this folder:
+The [documentation](https://mdouglaswilliams.github.io/Rules.jl/dev/) has a tutorial, a
+reference for the rule language, a walk-through of the examples, the API reference, and
+notes on how the engine works. It is built with
+[Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this
+folder:
 
 ```
 julia --project=docs -e 'using Pkg; Pkg.instantiate()'
@@ -114,7 +116,8 @@ assertions and retractions, and compares the result with an inference built from
 
 On GitHub, the [CI workflow](.github/workflows/CI.yml) runs the tests on every push and
 pull request: on Julia 1.10 and the latest release on Linux, and on the latest release on
-Windows. It also builds the documentation, which runs its doctests.
+Windows. It also builds the documentation, which runs its doctests, and for a push to
+`main` publishes it to GitHub Pages.
 
 ## License
 

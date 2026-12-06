@@ -5,6 +5,8 @@
 #
 # and open docs/build/index.html. Add the argument `fix` to update the expected output of
 # the doctests to what they produce; check the changes before committing them.
+#
+# On GitHub Actions, the CI workflow also publishes the documentation to GitHub Pages.
 
 using Documenter
 using Rules
@@ -15,14 +17,13 @@ makedocs(
     sitename = "Rules.jl",
     authors = "M. Douglas Williams and other contributors",
     modules = [Rules],
+    repo = Remotes.GitHub("mdouglaswilliams", "Rules.jl"),
     format = Documenter.HTML(
         # Plain file links work when the pages are opened from disk
         prettyurls = get(ENV, "CI", nothing) == "true",
-        edit_link = nothing,
-        repolink = nothing,
+        canonical = "https://mdouglaswilliams.github.io/Rules.jl/dev/",
+        edit_link = "main",
     ),
-    # The repository has no remote yet, so the pages have no links to their source
-    remotes = nothing,
     pages = [
         "Home" => "index.md",
         "Tutorial" => "tutorial.md",
@@ -33,4 +34,11 @@ makedocs(
     ],
     checkdocs = :exports,
     doctest = "fix" in ARGS ? :fix : true,
+)
+
+# Publish to the gh-pages branch. This does nothing except on GitHub Actions, for a push to
+# main (published as dev) or for a version tag.
+deploydocs(
+    repo = "github.com/mdouglaswilliams/Rules.jl.git",
+    devbranch = "main",
 )
