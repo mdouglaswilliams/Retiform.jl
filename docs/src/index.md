@@ -39,7 +39,7 @@ Working Memory: 4 entries
 
 ## Status
 
-Version 0.1.0, in early development. The API may change.
+Version 0.2.0, in early development. The API may change.
 
 - **Works:** forward chaining. This includes rules with variables and constraints, the
   `no` and `all` existential patterns, retraction, rule priorities, six agenda strategies,
