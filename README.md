@@ -112,6 +112,10 @@ There are 402 tests. They cover every source file, the engine running complete r
 and the output of all three examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
+On GitHub, the [CI workflow](.github/workflows/CI.yml) runs the tests on every push and
+pull request: on Julia 1.10 and the latest release on Linux, and on the latest release on
+Windows. It also builds the documentation, which runs its doctests.
+
 ## License
 
 MIT, by M. Douglas Williams and [other contributors](Contributors.txt). See
