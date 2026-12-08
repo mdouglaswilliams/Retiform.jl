@@ -31,6 +31,8 @@ makedocs(
         "Examples" => "examples.md",
         "API Reference" => "api.md",
         "Internals" => "internals.md",
+        "Internal API: Language" => "internal_api.md",
+        "Internal API: Engine" => "internal_api_engine.md",
     ],
     checkdocs = :exports,
     doctest = "fix" in ARGS ? :fix : true,

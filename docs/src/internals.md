@@ -102,9 +102,5 @@ removes its match from the rule node, and calls the rule's action with the value
 variables. Stopping is done by throwing a [`RuleEngine.StopSimulation`](@ref) exception,
 which the main loop catches.
 
-## Internal names
-
-```@autodocs
-Modules = [RuleEngine]
-Public = false
-```
+The docstrings of the internal names are on two pages: [Internal API:
+Language](internal_api.md) and [Internal API: Engine](internal_api_engine.md).
