@@ -94,6 +94,10 @@ The name is a symbol, and the ruleset is evaluated. The only pragma used so far 
 
 A rule with no preconditions runs once when the inference starts.
 
+Defining a rule again with the same name in the same ruleset replaces it, and the new
+definition keeps the old one's place in the `:order` strategy. A ruleset that is already
+active is not changed: activate it again in a new inference to use the new definition.
+
 ### Preconditions
 
 | Precondition | Holds when |
@@ -198,5 +202,4 @@ once. If one of its facts is retracted before it runs, it is removed from the ag
 - Backward chaining is not implemented. Activating a ruleset with a backward rule throws
   an `ArgumentError`.
 - `no` and `all` are the only existentials.
-- Defining a rule a second time adds a copy rather than replacing it.
 - A pattern cannot match `nothing` by name.

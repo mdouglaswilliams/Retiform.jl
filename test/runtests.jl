@@ -677,6 +677,23 @@ using Test
             @test occursin("R2: first", dot)
         end
 
+        # Defining a rule again replaces it and keeps its position in the ruleset
+        RuleEngine.@rule (second, rules) begin
+            p(_x)
+            =>
+            push!(fired, :second_redefined)
+        end
+        @test [rule.name for rule in rules.rules] == [:second, :first]
+        @test [rule.order for rule in rules.rules] == [1, 2]
+        empty!(fired)
+        RuleEngine.@inference begin
+            RuleEngine.set_inference_strategy!(:order)
+            RuleEngine.activate(rules)
+            RuleEngine.@posit p(1)
+            RuleEngine.start_inference()
+            @test fired == [:second_redefined, :first]
+        end
+
         # :depth runs the newest rule instance first, and :breadth the oldest, including
         # instances added in the same cycle
         rules = RuleEngine.Ruleset(:recency)
@@ -926,8 +943,15 @@ using Test
         # not share a match node
         fired = Any[]
         rules = RuleEngine.Ruleset(:limits)
-        for limit in (3, 100)
-            RuleEngine.@rule (above, rules) begin
+        let limit = 3
+            RuleEngine.@rule (above_3, rules) begin
+                p(_x > limit)
+                =>
+                push!(fired, (limit, _x))
+            end
+        end
+        let limit = 100
+            RuleEngine.@rule (above_100, rules) begin
                 p(_x > limit)
                 =>
                 push!(fired, (limit, _x))

@@ -311,7 +311,10 @@ end
 "Apply the rule action to the arguments."
 apply(rule::Rule, args::Vector) = rule.action(args...)
 
-"Add a rule to a ruleset."
+"""
+Add a rule to a ruleset. If the ruleset already has a rule with the same name, the new rule
+replaces it and keeps its position.
+"""
 function addRule!(name::Symbol,
                   ruleset::Ruleset,
                   pragmas::IdDict{Symbol, Any},
@@ -319,6 +322,8 @@ function addRule!(name::Symbol,
                   action::Union{Nothing, Function})
     priority = get(pragmas, :priority, 0)
     specificity = compute_specificity(preconditions)
+    index = findfirst(rule -> rule.name === name, ruleset.rules)
+    order = isnothing(index) ? length(ruleset.rules) + 1 : index
     rule = Rule(name,
                 ruleset,
                 length(preconditions) > 0 && preconditions[1].goal ? :backward : :forward,
@@ -327,8 +332,12 @@ function addRule!(name::Symbol,
                 action,
                 priority,
                 specificity,
-                length(ruleset.rules) + 1)
-    push!(ruleset.rules, rule)
+                order)
+    if isnothing(index)
+        push!(ruleset.rules, rule)
+    else
+        ruleset.rules[index] = rule
+    end
     return nothing
 end
 
@@ -488,7 +497,8 @@ end
         <action>...
     end
 
-Define a rule.
+Define a rule. If the ruleset already has a rule with this name, the new definition
+replaces it and keeps its position.
 
 # Fields
 - <rule name>: the name of the rule (not evaluated)
