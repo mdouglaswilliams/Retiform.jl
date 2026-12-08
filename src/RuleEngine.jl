@@ -57,8 +57,8 @@ function greet()
                   \_/____________/                                   
 
         A Hybrid Rule-Based Inference Engine and Language in Julia
-        RuleEngine.jl Version 0.2.0 2026-12-05
         """, color=:yellow)
+    printstyled("RuleEngine.jl version $(pkgversion(@__MODULE__))\n", color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)
 end
 
