@@ -1,12 +1,9 @@
-#   _______________       ____        _              _ _   |  Julia Rules Engine
-#  /\              \     |  _ \ _   _| | ___  ___   (_) |  |
-#  \_| RuleEngine  |     | |_) | | | | |/ _ \/ __|  | | |  |
-#    |             |     |  _ <| |_| | |  __/\__ \_ | | |  |  M. Douglas Williams
-#    | 1. ________ |     |_| \_\\__,_|_|\___||___(_)/ |_|  |  and other contributors
-#    | 2. ________ |                              |__/     |
-#    | 3. ________ |                                       |
-#    |   __________|_                                      |
-#     \_/____________/                                     |
+#   ____        _      _____             _               _ _   |  Julia Rules Engine
+#  |  _ \ _   _| | ___| ____|_ __   __ _(_)_ __   ___   (_) |  |  
+#  | |_) | | | | |/ _ \  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
+#  |  _ <| |_| | |  __/ |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
+#  |_| \_\\__,_|_|\___|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |  
+#                                  |___/              |__/     |  
 #
 # A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
 #
