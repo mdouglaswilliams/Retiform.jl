@@ -16,11 +16,25 @@
 """
     AgendaChange
 
-A change to the agenda: `(:add, priority, index, rule_instance)` when a rule instance was
-added at `index` in the queue for `priority`, or `(:remove, priority, index,
-rule_instance)` when it was removed from there.
+A change to the agenda: `(:add, rule_instance)` when a rule instance was added, or
+`(:remove, rule_instance)` when it was removed. Its priority and place say where it was.
 """
-const AgendaChange = Tuple{Symbol, Int64, Int64, RuleInstance}
+const AgendaChange = Tuple{Symbol, RuleInstance}
+
+"Return the place of a rule instance in its agenda queue, by which the queue is ordered."
+agenda_place(rule_instance::RuleInstance) = rule_instance.place
+
+"""
+    AgendaQueue
+
+The rule instances of one priority, ordered by their places, which are unique. Adding,
+removing, and taking the first instance each take O(log n) time.
+"""
+const AgendaQueue = SortedSet{RuleInstance,
+                              Base.Order.By{typeof(agenda_place), Base.Order.ForwardOrdering}}
+
+"Return a new, empty agenda queue."
+AgendaQueue() = SortedSet{RuleInstance}(Base.Order.By(agenda_place))
 
 """
     Inference()
@@ -37,7 +51,8 @@ network, and its agenda of rule instances.
 - `match_index::Dict{Symbol, Vector{MatchNode}}`: match node index by predicate
 - `initial_join::JoinNode`: initial join node for the rule network
 - `rule_nodes::Vector{RuleNode}`: list of rule nodes
-- `agenda::SortedDict`: agenda of rule instances by priority, highest first
+- `agenda::SortedDict{Int64, AgendaQueue}`: agenda of rule instances by priority, highest
+  first. See [`AgendaQueue`](@ref RuleEngine.AgendaQueue).
 - `strategy::Symbol`: agenda ordering strategy (:depth)
 - `when_equal::Symbol`: whether a new rule instance goes `:after` or `:before` those of the
   same priority and sort key (:after)
@@ -64,7 +79,7 @@ mutable struct Inference
     const match_index::Dict{Symbol, Vector{MatchNode}}
     const initial_join::JoinNode
     const rule_nodes::Vector{RuleNode}
-    const agenda::SortedDict{Int64, Vector{RuleInstance}, typeof(Base.Order.Reverse)}
+    const agenda::SortedDict{Int64, AgendaQueue, typeof(Base.Order.Reverse)}
     strategy::Symbol
     when_equal::Symbol
     next_match_node_seq::UInt16
@@ -87,7 +102,7 @@ mutable struct Inference
                                       Function[],
                                       Dict{AbstractNode, Int64}()),
                       RuleNode[],
-                      SortedDict{Int64, Vector{RuleInstance}}(Base.Order.Reverse),
+                      SortedDict{Int64, AgendaQueue}(Base.Order.Reverse),
                       :depth,
                       :after,
                       UInt16(1),

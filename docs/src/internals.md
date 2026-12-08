@@ -62,11 +62,19 @@ retraction makes a `no` pattern true.
 
 ## The agenda and the main loop
 
-The agenda is a sorted dictionary from priority to a vector of rule instances, highest
-priority first. Within a priority, a new instance is inserted according to the strategy's
-sort key: the instance's sequence number, which goes up by one for each new instance, for
-`:depth` and `:breadth`, the rule's specificity for
-`:complexity` and `:simplicity`, and its position in its ruleset for `:order`.
+The agenda is a sorted dictionary from priority to a queue of rule instances, highest
+priority first. Within a priority, instances are ordered by the strategy's sort key: the
+instance's sequence number, which goes up by one for each new instance, for `:depth` and
+`:breadth`, the rule's specificity for `:complexity` and `:simplicity`, and its position in
+its ruleset for `:order`.
+
+Each queue is a sorted set ordered by the instance's place, which is fixed when the
+instance is created: the sort key, negated if the strategy runs the highest key first, and
+then the sequence number, negated if `when_equal` is `:before`. Adding an instance, removing
+one, and taking the first each take O(log n) time. Each rule node records the instance for
+each of its matches, so a retraction finds the instance to remove without searching the
+agenda, and undoing a failed assertion puts an instance back in its place by adding it
+again.
 
 [`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
 removes its match from the rule node, and calls the rule's action with the values of its

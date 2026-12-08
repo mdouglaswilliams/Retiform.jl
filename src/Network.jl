@@ -163,6 +163,8 @@ The final node for a rule, whose matches are the complete matches of its precond
 - `matches::OrderedSet{Match}`: the current matches
 - `join_node::JoinNode`: the last join node for the rule
 - `rule::Rule`: the rule
+- `instances::Dict{Match, RuleInstance}`: the rule instance on the agenda for each match,
+  so that it can be found without searching the agenda
 """
 struct RuleNode <: AbstractNode
     id::String
@@ -170,7 +172,12 @@ struct RuleNode <: AbstractNode
     matches::OrderedSet{Match}
     join_node::JoinNode
     rule::Rule
+    instances::Dict{Match, Any} # Match => RuleInstance, which is defined below
 end
+
+"Return a new rule node with no successors, matches, or rule instances."
+RuleNode(id::String, join_node::JoinNode, rule::Rule) =
+    RuleNode(id, AbstractNode[], OrderedSet{Match}(), join_node, rule, Dict{Match, Any}())
 
 function print_node(io::IO, node::RuleNode; indent="")
     println(io, indent, "Rule node: $(node.id)")
@@ -203,9 +210,13 @@ Represents a rule instance on the agenda.
 # Fields
 - `rule_node::RuleNode`: the rule node for rule
 - `priority::Int64`: the (cached) rule priority
-- `key::Int64`: the sort key for the priority queue
+- `key::Int64`: the strategy's sort key, such as the rule's specificity
 - `rule::Rule`: the rule of which this is an instance
 - `match::Match`: the match that created this instance
+- `place::Tuple{Int64, Int64}`: the instance's place in the queue for its priority, which
+  is ordered by place, lowest first. It is the sort key, negated if the strategy runs the
+  highest key first, and then the instance's sequence number, negated if a new instance
+  goes before those with the same key. No two instances have the same place.
 """
 struct RuleInstance
     rule_node::RuleNode
@@ -213,6 +224,7 @@ struct RuleInstance
     key::Int64
     rule::Rule
     match::Match
+    place::Tuple{Int64, Int64}
 end
 
 function Base.show(io::IO, rule_instance::RuleInstance)

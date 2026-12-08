@@ -372,7 +372,7 @@ using Test
         existential_node = RuleEngine.ExistentialJoinNode("e1", nodes(), matches(), join_node,
                                                           match_node, Function[], weights(),
                                                           :no, RuleEngine.Counts())
-        rule_node = RuleEngine.RuleNode("r1", nodes(), matches(), join_node, rule)
+        rule_node = RuleEngine.RuleNode("r1", join_node, rule)
 
         RuleEngine.link_nodes(match_node, join_node)
         RuleEngine.link_nodes(join_node, rule_node)
@@ -400,7 +400,7 @@ using Test
               "  Counts:\n    ([f-2], {_x=>2(Int64)}): 1\n"
         @test sprint(RuleEngine.print_node, rule_node) == "Rule node: r1\n"
 
-        instance = RuleEngine.RuleInstance(rule_node, rule.priority, 7, rule, match(2))
+        instance = RuleEngine.RuleInstance(rule_node, rule.priority, 7, rule, match(2), (7, 1))
         @test string(instance) == "r(0:7): ([f-2], {_x=>2(Int64)})"
     end
 
@@ -478,10 +478,12 @@ using Test
                                                RuleEngine.OrderedSet{RuleEngine.Match}(),
                                                inference.initial_join, match_node, Function[],
                                                Dict{RuleEngine.AbstractNode, Int64}())
-        rule_node = RuleEngine.RuleNode("R1", RuleEngine.AbstractNode[],
-                                        RuleEngine.OrderedSet([match]), join_node, rule)
+        rule_node = RuleEngine.RuleNode("R1", join_node, rule)
+        push!(rule_node.matches, match)
         push!(inference.rule_nodes, rule_node)
-        inference.agenda[0] = [RuleEngine.RuleInstance(rule_node, 0, 1, rule, match)]
+        queue = RuleEngine.AgendaQueue()
+        push!(queue, RuleEngine.RuleInstance(rule_node, 0, 1, rule, match, (1, 1)))
+        inference.agenda[0] = queue
         @test sprint(RuleEngine.inference, inference) == """
             Inference:
               Working Memory: 2 entries
@@ -729,6 +731,37 @@ using Test
                 end
                 @test fired == expected
             end
+        end
+
+        # Among rule instances with the same sort key, a new one goes after the others, or
+        # before them if when_equal is :before. Retracting a fact removes its instances
+        # from the middle of the queue.
+        rules = RuleEngine.Ruleset(:ties)
+        RuleEngine.@rule (a, rules) begin
+            p(_x)
+            =>
+            push!(fired, (:a, _x))
+        end
+        RuleEngine.@rule (b, rules) begin
+            p(_x)
+            =>
+            push!(fired, (:b, _x))
+        end
+        for (when_equal, expected) in ((:after, [(:a, 1), (:a, 3), (:b, 1), (:b, 3)]),
+                                       (:before, [(:a, 3), (:a, 1), (:b, 3), (:b, 1)]))
+            fired = Any[]
+            RuleEngine.@inference begin
+                RuleEngine.set_inference_strategy!(:order, when_equal)
+                RuleEngine.activate(rules)
+                RuleEngine.start_inference()
+                RuleEngine.@posit p(1)
+                p_2 = RuleEngine.@posit p(2)
+                RuleEngine.@posit p(3)
+                RuleEngine.retract(p_2)
+                @test length(only(values(RuleEngine.active_inference().agenda))) == 4
+                RuleEngine.start_inference()
+            end
+            @test fired == expected
         end
 
         # Quotes and backslashes in labels are escaped
@@ -1262,10 +1295,12 @@ using Test
                 catch_constraint_error(() -> RuleEngine.activate(rules))
                 RuleEngine.start_inference(iterations=0)
             end
-            # The agenda holds an instance for each match of each rule node
+            # The agenda holds an instance for each match of each rule node, which the rule
+            # node records
             agenda_consistent = all(inference.rule_nodes) do node
                 instances = (i for queue in values(inference.agenda) for i in queue)
-                Set(i.match for i in instances if i.rule_node === node) == Set(node.matches)
+                Set(i.match for i in instances if i.rule_node === node) ==
+                    Set(node.matches) == Set(keys(node.instances))
             end
             return rule_matches(inference) == rule_matches(fresh) && agenda_consistent,
                    errors

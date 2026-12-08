@@ -568,7 +568,7 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
     # the join node already has
     id = "R$(inference.next_rule_node_seq)"
     inference.next_rule_node_seq += 1
-    rule_node = RuleNode(id, AbstractNode[], OrderedSet{Match}(), previous_join_node, rule)
+    rule_node = RuleNode(id, previous_join_node, rule)
     link_nodes(previous_join_node, rule_node)
     previous_join_node.edge_weights[rule_node] =
         get(previous_join_node.edge_weights, rule_node, 0) + 1
@@ -883,29 +883,27 @@ function propagate_match(match::Match, source::JoinNode, rule_node::RuleNode)
     # Every rule instance has a sequence number, so the oldest and newest are known
     seq = inference.next_instance_seq
     inference.next_instance_seq += 1
+    # The sort key, and whether the highest key runs first
     if strategy === :breadth
-        key = seq
-        func = <
+        key, highest_first = seq, false
     elseif strategy === :depth
-        key = seq
-        func = >
+        key, highest_first = seq, true
     elseif strategy === :random
-        key = rand(Int64)
-        func = <
+        key, highest_first = rand(Int64), false
     elseif strategy === :complexity
-        key = rule_node.rule.specificity
-        func = >
+        key, highest_first = rule_node.rule.specificity, true
     elseif strategy === :simplicity
-        key = rule_node.rule.specificity
-        func = <
+        key, highest_first = rule_node.rule.specificity, false
     elseif strategy === :order
-        key = rule_node.rule.order
-        func = <
+        key, highest_first = rule_node.rule.order, false
     else
         error("Unknown strategy: $strategy")
     end
-    rule_instance = RuleInstance(rule_node, priority, key, rule_node.rule, match)
-    agenda_add!(rule_instance, func)
+    # Among instances with the same key, a new one goes last, or first if when_equal is
+    # :before
+    place = (highest_first ? -key : key, inference.when_equal === :before ? -seq : seq)
+    rule_instance = RuleInstance(rule_node, priority, key, rule_node.rule, match, place)
+    agenda_add!(rule_instance)
     add_match(match, rule_node)
 end
 
@@ -1103,7 +1101,7 @@ function unpropagate_match(match::Match, source::JoinNode, target::RuleNode)
         # Remove match from node matches
         remove_match(match, target)
         # Remove from agenda.
-        agenda_remove!(target.rule, match)
+        agenda_remove!(target, match)
     end
 end
 
@@ -1224,34 +1222,24 @@ end
 #
 # ------------------------------------------------------------------------------
 
-" Add a rule instance to the agenda."
-function agenda_add!(rule_instance::RuleInstance, func::Function)
+"""
+    agenda_add!(rule_instance::RuleInstance)
+
+Add a rule instance to the agenda, at its place in the queue for its priority, and record
+it in its rule node.
+"""
+function agenda_add!(rule_instance::RuleInstance)
     @inference_trace("==> $rule_instance")
-    priority = rule_instance.priority
-    queue = get!(active_inference().agenda, priority, RuleInstance[])
-    # Add new rule instance at the end
+    queue = get!(AgendaQueue, active_inference().agenda, rule_instance.priority)
     push!(queue, rule_instance)
-    # Sink it down to the appropriate slot
-    i = length(queue)
-    while i > 1 && func(queue[i].key, queue[i-1].key)
-        queue[i-1], queue[i] = queue[i], queue[i-1]
-        i -= 1
-    end
-    # If the when_equals field is :before, sink below any equal values
-    if active_inference().when_equal === :before
-        while i > 1 && queue[i].key == queue[i-1].key
-            queue[i-1], queue[i] = queue[i], queue[i-1]
-            i -= 1
-        end
-    end
-    log_agenda_change(:add, priority, i, rule_instance)
+    rule_instance.rule_node.instances[rule_instance.match] = rule_instance
+    log_agenda_change(:add, rule_instance)
 end
 
 "Add a change to the agenda log of the current inference, if it is logging changes."
-function log_agenda_change(op::Symbol, priority::Int64, index::Int64,
-                           rule_instance::RuleInstance)
+function log_agenda_change(op::Symbol, rule_instance::RuleInstance)
     log = active_inference().agenda_log
-    isnothing(log) || push!(log, (op, priority, index, rule_instance))
+    isnothing(log) || push!(log, (op, rule_instance))
     return nothing
 end
 
@@ -1259,52 +1247,52 @@ end
     undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
 
 Undo the agenda changes in `log`, newest first, and the rule node matches that go with
-them. This puts every rule instance back where it was, and removes any that were added.
+them. This puts every rule instance back where it was, as its place is part of it, and
+removes any that were added.
 """
 function undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
-    for (op, priority, index, rule_instance) in Iterators.reverse(log)
-        queue = inference.agenda[priority]
+    for (op, rule_instance) in Iterators.reverse(log)
+        queue = inference.agenda[rule_instance.priority]
+        rule_node, match = rule_instance.rule_node, rule_instance.match
         if op === :add
-            queue[index] === rule_instance || error("agenda log does not match the agenda")
-            deleteat!(queue, index)
-            remove_match(rule_instance.match, rule_instance.rule_node)
+            rule_instance in queue || error("agenda log does not match the agenda")
+            delete!(queue, rule_instance)
+            delete!(rule_node.instances, match)
+            remove_match(match, rule_node)
         else
-            insert!(queue, index, rule_instance)
-            add_match(rule_instance.match, rule_instance.rule_node)
+            push!(queue, rule_instance)
+            rule_node.instances[match] = rule_instance
+            add_match(match, rule_node)
         end
     end
     return nothing
 end
 
 """
-    agenda_remove!(rule::Rule, match::Match)
+    agenda_remove!(rule_node::RuleNode, match::Match)
 
-Remove the instance of the rule for the given match.
+Remove the instance of the rule node's rule for the given match from the agenda.
 
-1. Find the rule instance
+1. Find the rule instance, which the rule node records
 2. If not found:
-   a. Warn "agenda_remove!: No matching rule instance on agenda" rule.name match
+   a. Log "agenda_remove!: No matching rule instance on agenda" rule.name match
    b. Return nothing
 3. Trace "<== <rule instance>"
 4. Delete the rule instance
 """
-function agenda_remove!(rule::Rule, match::Match)
+function agenda_remove!(rule_node::RuleNode, match::Match)
     # Find the rule instance
-    queue = get(active_inference().agenda, rule.priority, RuleInstance[])
-    ndx = findfirst(rule_instance -> rule_instance.rule === rule &&
-                                     isequal(rule_instance.match, match),
-                    queue)
-    if isnothing(ndx)
-        @info "agenda_remove!: No matching rule instance on agenda" rule.name match
+    found = pop!(rule_node.instances, match, nothing)
+    if isnothing(found)
+        @info "agenda_remove!: No matching rule instance on agenda" rule_node.rule.name match
         return nothing
     end
-    # Get the rule instance to remove from the agenda
-    rule_instance = queue[ndx]
+    rule_instance = found::RuleInstance
     # Trace "<== <rule instance>"
     @inference_trace("<== $rule_instance")
     # Delete the rule instance
-    deleteat!(queue, ndx)
-    log_agenda_change(:remove, rule.priority, ndx, rule_instance)
+    delete!(active_inference().agenda[rule_instance.priority], rule_instance)
+    log_agenda_change(:remove, rule_instance)
 end
 
 """
@@ -1341,6 +1329,7 @@ function start_inference(inference::Inference=active_inference(); iterations=not
                     @inference_trace("--- $(inference.cycle): $(rule_instance.rule.name) ---")
                     @inference_trace("<== $rule_instance")
                     remove_match(rule_instance.match, rule_instance.rule_node)
+                    delete!(rule_instance.rule_node.instances, rule_instance.match)
                     apply(rule_instance)
                     cont = true
                     break
