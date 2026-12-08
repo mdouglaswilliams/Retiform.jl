@@ -20,7 +20,7 @@ A hybrid forward and backward chaining rule-based inference engine and language 
 """
 module RuleEngine
 
-using DataStructures: SortedDict, SortedSet
+using DataStructures: SortedDict
 using OrderedCollections: OrderedDict, OrderedSet
 
 export iswildcard, isdunderwildcard, isvariable

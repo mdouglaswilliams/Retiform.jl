@@ -21,20 +21,41 @@ A change to the agenda: `(:add, rule_instance)` when a rule instance was added, 
 """
 const AgendaChange = Tuple{Symbol, RuleInstance}
 
-"Return the place of a rule instance in its agenda queue, by which the queue is ordered."
-agenda_place(rule_instance::RuleInstance) = rule_instance.place
-
 """
-    AgendaQueue
+    AgendaQueue()
 
 The rule instances of one priority, ordered by their places, which are unique. Adding,
-removing, and taking the first instance each take O(log n) time.
-"""
-const AgendaQueue = SortedSet{RuleInstance,
-                              Base.Order.By{typeof(agenda_place), Base.Order.ForwardOrdering}}
+removing, and taking the first instance each take O(log n) time. Iterating over a queue
+gives its instances in order.
 
-"Return a new, empty agenda queue."
-AgendaQueue() = SortedSet{RuleInstance}(Base.Order.By(agenda_place))
+The instances are kept in a sorted dictionary keyed by place. Its tree then holds only
+places, which are bits types, so it can store them inline: a sorted set of the instances
+themselves takes about three times the memory.
+"""
+struct AgendaQueue
+    instances::SortedDict{Tuple{Int64, Int64}, RuleInstance, Base.Order.ForwardOrdering}
+end
+
+AgendaQueue() = AgendaQueue(SortedDict{Tuple{Int64, Int64}, RuleInstance}())
+
+Base.push!(queue::AgendaQueue, rule_instance::RuleInstance) =
+    (queue.instances[rule_instance.place] = rule_instance; queue)
+Base.delete!(queue::AgendaQueue, rule_instance::RuleInstance) =
+    (delete!(queue.instances, rule_instance.place); queue)
+Base.in(rule_instance::RuleInstance, queue::AgendaQueue) =
+    get(queue.instances, rule_instance.place, nothing) === rule_instance
+
+"Remove the first rule instance from `queue` and return it."
+function Base.popfirst!(queue::AgendaQueue)
+    rule_instance = first(queue.instances).second
+    delete!(queue.instances, rule_instance.place)
+    return rule_instance
+end
+
+Base.iterate(queue::AgendaQueue, state...) = iterate(values(queue.instances), state...)
+Base.length(queue::AgendaQueue) = length(queue.instances)
+Base.isempty(queue::AgendaQueue) = isempty(queue.instances)
+Base.eltype(::Type{AgendaQueue}) = RuleInstance
 
 """
     Inference()

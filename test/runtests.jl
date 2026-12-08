@@ -135,9 +135,9 @@ using Test
         match(assertions) = RuleEngine.Match(assertions, RuleEngine.null_bindings)
         # A joined match's left key is the key of the left match it was joined from: its
         # assertions without the first
-        @test RuleEngine.match_key(match(a)) == (1, 2, 3)
-        @test RuleEngine.left_key(match(a)) == RuleEngine.match_key(match(a[2:3])) == (2, 3)
-        @test RuleEngine.left_key(match(a[1:1])) == RuleEngine.match_key(match(a[1:0])) == ()
+        @test RuleEngine.match_key(match(a)) == [1, 2, 3]
+        @test RuleEngine.left_key(match(a)) == RuleEngine.match_key(match(a[2:3])) == [2, 3]
+        @test RuleEngine.left_key(match(a[1:1])) == RuleEngine.match_key(match(a[1:0])) == []
 
         bindings = RuleEngine.extend(RuleEngine.null_bindings, :_x, 1)
         @test string(RuleEngine.Match(a[1:2], bindings)) == "([f-1, f-2], {_x=>1(Int64)})"
@@ -214,6 +214,9 @@ using Test
     @testset "Rule DSL" begin
         rules = RuleEngine.Ruleset(:test)
         small(x) = x < 10
+        # Constraint functions take bindings, such as bind(:_x => 1)
+        bind(pairs...) = foldl((b, (v, x)) -> RuleEngine.extend(b, v, x), pairs;
+                               init=RuleEngine.null_bindings)
 
         # Constraints and actions can use local functions and variables.
         limit = 3
@@ -228,8 +231,10 @@ using Test
         @test rule.direction === :forward
         @test rule.priority == 10
         @test precondition.match_pattern == Pattern(:p, (:_x, :_y))
-        @test [f(1, 4) for f in precondition.match_functions] == [true, true]
-        @test [f(10, 3) for f in precondition.match_functions] == [false, false]
+        @test [f(bind(:_x => 1, :_y => 4)) for f in precondition.match_functions] ==
+              [true, true]
+        @test [f(bind(:_x => 10, :_y => 3)) for f in precondition.match_functions] ==
+              [false, false]
         @test RuleEngine.apply(rule, [1, 4]) == 8
 
         # Each form of constraint binds the variable and is checked.
@@ -247,8 +252,8 @@ using Test
         for precondition in rules.rules[end].preconditions
             @test all(==(:_x), precondition.match_pattern.arguments)
             f = only(precondition.match_functions)
-            @test f(4)
-            @test !f(3)
+            @test f(bind(:_x => 4))
+            @test !f(bind(:_x => 3))
         end
         @test [RuleEngine.count_operators(only(p.clause.match_constraints))
                for p in rules.rules[end].preconditions] == [1, 1, 3, 2, 1, 2, 1]
@@ -264,7 +269,8 @@ using Test
         @test rules.rules[end].preconditions[2].clause.join_variables == [:_x]
         @test RuleEngine.apply(rules.rules[end], [1]) == 1
 
-        # Join functions take the clause's join variables, including its assertion variable.
+        # A join function takes the joined bindings, and only looks up the variables its
+        # constraint uses. The join variables still include the assertion variable.
         RuleEngine.@rule (joins, rules) begin
             _f = p(_x)
             q(_y > _x)
@@ -275,7 +281,8 @@ using Test
         precondition = rules.rules[end].preconditions[2]
         @test precondition.clause.join_variables == [:_f, :_x, :_y]
         @test isempty(precondition.match_functions)
-        @test only(precondition.join_functions)(nothing, 1, 2)
+        @test only(precondition.join_functions)(bind(:_x => 1, :_y => 2))
+        @test !only(precondition.join_functions)(bind(:_x => 2, :_y => 2))
         @test RuleEngine.apply(rules.rules[end], [1, 2, 3, 4]) == (1, 2, 3, 4)
 
         RuleEngine.@rule (backward, rules) begin

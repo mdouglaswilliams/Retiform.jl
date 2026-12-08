@@ -33,9 +33,19 @@ Throws an `ArgumentError` if `variable` is not a variable symbol or is already b
 function extend(bindings::Bindings, variable::Symbol, value)
     isvariable(variable) || throw(ArgumentError("$variable is not a variable"))
     haskey(bindings, variable) && throw(ArgumentError("$variable is already bound"))
+    return extend_unchecked(bindings, variable, value)
+end
+
+"""
+    extend_unchecked(bindings::Bindings, variable::Symbol, value)
+
+Return new bindings that add `variable => value` to `bindings`, as [`extend`](@ref) does,
+but without checking that `variable` is a variable that is not yet bound. The engine uses
+it where it already knows, as checking makes a string from the symbol each time.
+"""
+extend_unchecked(bindings::Bindings, variable::Symbol, value) =
     # This constructor is not documented by Base, so it is only used here.
     Base.ImmutableDict(bindings, variable => value)
-end
 
 "The empty bindings."
 const null_bindings = Bindings()
@@ -55,11 +65,21 @@ struct Match
     Match(assertions, bindings::Bindings) = new(Tuple(assertions), bindings)
 end
 
-# As for facts, isequal must agree with hash.
+# As for facts, isequal must agree with hash. Equal matches have equal assertions, so a
+# match is hashed by its assertions alone, which is much cheaper than hashing its bindings.
+# The bindings of a match follow from its assertions, so matches that differ in them alone
+# are rare, and are still told apart by isequal.
 Base.:(==)(x::Match, y::Match) = x.assertions == y.assertions && x.bindings == y.bindings
 Base.isequal(x::Match, y::Match) = isequal(x.assertions, y.assertions) &&
                                    isequal(x.bindings, y.bindings)
-Base.hash(x::Match, h::UInt) = hash(x.bindings, hash(x.assertions, hash(Match, h)))
+function Base.hash(x::Match, h::UInt)
+    h = hash(Match, h)
+    # A loop, as the tuple's length isn't known, which makes hashing it as a whole slow
+    for i in eachindex(x.assertions)
+        h = hash(x.assertions[i], h)
+    end
+    return h
+end
 
 function Base.show(io::IO, match::Match)
     pairs = ["$variable=>$value($(typeof(value)))" for (variable, value) in match.bindings]

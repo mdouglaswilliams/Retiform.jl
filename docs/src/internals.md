@@ -89,7 +89,7 @@ instance's sequence number, which goes up by one for each new instance, for `:de
 `:breadth`, the rule's specificity for `:complexity` and `:simplicity`, and its position in
 its ruleset for `:order`.
 
-Each queue is a sorted set ordered by the instance's place, which is fixed when the
+Each queue is a sorted dictionary keyed by the instance's place, which is fixed when the
 instance is created: the sort key, negated if the strategy runs the highest key first, and
 then the sequence number, negated if `when_equal` is `:before`. Adding an instance, removing
 one, and taking the first each take O(log n) time. Each rule node records the instance for

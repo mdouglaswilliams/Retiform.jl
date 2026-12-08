@@ -32,6 +32,11 @@ struct Assertion
     end
 end
 
+# Assertions are compared with ===, the default, so assertions are equal only if their
+# sequence numbers are. Hashing the sequence number alone is therefore consistent, and
+# saves hashing the fact, which the default hash would do.
+Base.hash(x::Assertion, h::UInt) = hash(x.seq, hash(Assertion, h))
+
 # Show the short form within other output, and include the fact when shown on its own.
 Base.show(io::IO, x::Assertion) = print(io, "f-", x.seq)
 Base.show(io::IO, ::MIME"text/plain", x::Assertion) = print(io, x, ": ", x.fact)

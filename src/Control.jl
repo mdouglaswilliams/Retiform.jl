@@ -133,7 +133,7 @@ function assert(assertion::Assertion)::Assertion
     try
         for match_node in get(inference.match_index,
                               assertion.fact.predicate,
-                              MatchNode[])
+                              ())
             match_assertion(match_node, assertion)
         end
         # If a constraint threw an error, undo the assertion and throw it
@@ -290,7 +290,7 @@ function remove_assertion(assertion::Assertion)
     # Propagate unmatch to match nodes
     for match_node in get(inference.match_index,
                           assertion.fact.predicate,
-                          MatchNode[])
+                          ())
         unmatch(match_node, assertion)
     end
     return nothing
@@ -342,7 +342,8 @@ makes its own functions, and they may use local variables with different values.
 function get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{MatchNode, Bool}
     # Return an existing match node, if found
     inference = active_inference()
-    nodes = get!(inference.match_index, precondition.match_pattern.predicate, MatchNode[])
+    nodes = get!(Vector{MatchNode}, inference.match_index,
+                 precondition.match_pattern.predicate)
     if reuse_nodes
         for node in nodes
             if node.precondition.clause.goal === precondition.clause.goal &&
@@ -381,7 +382,7 @@ with the join node and a Boolean indicating whether it is an existing node.
 
 A join node with constraints is never reused, as its constraint functions belong to one
 rule. The join node's functions take the joined bindings, from which they look up the
-precondition's join variables.
+variables they use.
 
 1. Look for an existing join node. If found:
    a. Return the existing join node (Bool == true)
@@ -420,9 +421,7 @@ function get_join_node(left::JoinNode,
         end
     end
     # Join functions take the joined bindings
-    variables = precondition.clause.join_variables
-    join_functions = Function[bindings -> f((bindings[v] for v in variables)...)
-                              for f in precondition.join_functions]
+    join_functions = precondition.join_functions
     # Create a new join node
     inference = active_inference()
     id = "J$(inference.next_join_node_seq)"
@@ -588,7 +587,7 @@ kept. Neither set of bindings is changed.
 function merge_bindings(bindings_1::Bindings, bindings_2::Bindings)
     merged = bindings_1
     for (variable, value) in bindings_2
-        haskey(merged, variable) || (merged = extend(merged, variable, value))
+        haskey(merged, variable) || (merged = extend_unchecked(merged, variable, value))
     end
     return merged
 end
@@ -622,17 +621,18 @@ function match_assertion(match_node::MatchNode, assertion::Assertion)
     precondition = match_node.precondition
     initial_bindings = null_bindings
     if !isnothing(precondition.variable)
-        initial_bindings = extend(initial_bindings, precondition.variable, assertion)
+        initial_bindings = extend_unchecked(initial_bindings, precondition.variable,
+                                            assertion)
     end
     # Unify the match node pattern with the assertion fact
     bindings = unify(precondition.match_pattern,
                      assertion.fact,
-                     initial_bindings)
-    # Check match constraints, which take the match variables in order
+                     initial_bindings,
+                     precondition.argument_kinds)
+    # Check match constraints, which take the bindings
     if !isnothing(bindings)
-        variables = precondition.clause.match_variables
         for func in precondition.match_functions
-            if !check_constraint(func, (bindings[v] for v in variables)...)
+            if !check_constraint(func, bindings)
                 bindings = nothing
                 break
             end
@@ -641,7 +641,7 @@ function match_assertion(match_node::MatchNode, assertion::Assertion)
     # Propagate match or nonmatch to successors
     if !isnothing(bindings)
         # Create and propagate match to successors
-        match = Match([assertion], bindings)
+        match = Match((assertion,), bindings)
         propagate_match_to_successors(match, match_node)
     else
         # Propagate nonmatch to successors

@@ -203,12 +203,12 @@ A clause is the parsed information from a single rule precondition.
   assertion variable
 - `match_constraints::Vector{Expr}`: match constraints
 - `match_functions::Vector{Expr}`: functions implementing match constraints, which take
-  the match variables as arguments
+  the bindings of a match. See [`constraint_function`](@ref RuleEngine.constraint_function).
 - `join_variables::Vector{Symbol}`: the action variables of this and earlier clauses,
   followed by any other match variables of this clause
 - `join_constraints::Vector{Expr}`: join constraints
 - `join_functions::Vector{Expr}`: functions implementing join constraints, which take
-  the join variables as arguments
+  the bindings of a joined match
 - `action_variables::Vector{Symbol}`: arguments for the action function, which are the
   variables of every clause that is not existential. All the clauses of a rule share this
   list.
@@ -241,6 +241,8 @@ A precondition is a compiled rule precondition including constraint functions.
 - `match_pattern::Pattern`: the extracted match pattern for the precondition
 - `match_functions::Vector{Function}`: the constraint functions for the match node
 - `join_functions::Vector{Function}`: the constraint functions for the join node
+- `argument_kinds::Vector{UInt8}`: the kind of each argument of the match pattern, for
+  [`unify`](@ref RuleEngine.unify)
 """
 struct Precondition
     clause::Clause
@@ -250,12 +252,14 @@ struct Precondition
     match_pattern::Pattern
     match_functions::Vector{Function}
     join_functions::Vector{Function}
+    argument_kinds::Vector{UInt8}
 end
 
 "Combine `clause` with its compiled constraint functions."
 Precondition(clause::Clause, match_functions, join_functions) =
     Precondition(clause, clause.goal, clause.variable, clause.existential,
-                 clause.match_pattern, match_functions, join_functions)
+                 clause.match_pattern, match_functions, join_functions,
+                 argument_kinds(clause.match_pattern))
 
 """
     compute_specificity(preconditions::Vector{Precondition})
@@ -476,8 +480,6 @@ function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
     # Check constraints in the match node unless they use variables from other clauses
     is_join(constraint) =
         classify_constraint(constraint, match_variables) === GLOBAL_VARIABLES
-    constraint_function(variables, constraint) =
-        Expr(:->, Expr(:tuple, variables...), Expr(:block, constraint))
     match_constraints = filter(!is_join, constraints)
     join_constraints = filter(is_join, constraints)
     return Clause(goal,
@@ -487,11 +489,25 @@ function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
                   match_pattern,
                   match_variables,
                   match_constraints,
-                  Expr[constraint_function(match_variables, c) for c in match_constraints],
+                  Expr[constraint_function(c) for c in match_constraints],
                   join_variables,
                   join_constraints,
-                  Expr[constraint_function(join_variables, c) for c in join_constraints],
+                  Expr[constraint_function(c) for c in join_constraints],
                   action_variables)
+end
+
+"""
+    constraint_function(constraint)
+
+Return the expression of a function that checks `constraint`. It takes the bindings of a
+match, and binds the variables the constraint uses to their values before evaluating it,
+as in `bindings -> let _x = bindings[:_x]; _x > 3 end`. Its argument has a generated name,
+so that it cannot hide a name the constraint uses.
+"""
+function constraint_function(constraint)
+    bindings = gensym(:bindings)
+    lookups = [:($v = $bindings[$(QuoteNode(v))]) for v in constraint_variables(constraint)]
+    return Expr(:->, bindings, Expr(:let, Expr(:block, lookups...), constraint))
 end
 
 """

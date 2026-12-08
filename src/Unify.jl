@@ -13,30 +13,52 @@
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
 
+# The kinds of pattern argument
+const CONSTANT_ARGUMENT = 0x00
+const WILDCARD_ARGUMENT = 0x01
+const DUNDER_ARGUMENT = 0x02
+const VARIABLE_ARGUMENT = 0x03
+
 """
-    unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings)
+    argument_kinds(pattern::Pattern)::Vector{UInt8}
+
+Return the kind of each argument of `pattern`: a constant, the wildcard `_`, the wildcard
+`__`, or a variable. Working them out once for a pattern saves [`unify`](@ref) from doing so
+for every fact, as `isvariable` makes a string from its symbol.
+"""
+argument_kinds(pattern::Pattern) = UInt8[isdunderwildcard(item) ? DUNDER_ARGUMENT :
+                                         iswildcard(item) ? WILDCARD_ARGUMENT :
+                                         isvariable(item) ? VARIABLE_ARGUMENT :
+                                         CONSTANT_ARGUMENT
+                                         for item in pattern.arguments]
+
+"""
+    unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings,
+          kinds=argument_kinds(pattern))
 
 Match `pattern` against `fact` under `bindings`. Return the bindings extended with any newly
-bound variables, or `nothing` if there is no match.
+bound variables, or `nothing` if there is no match. `kinds` are the pattern's
+[`argument_kinds`](@ref RuleEngine.argument_kinds), which a caller can work out once.
 
 The wildcard `:_` matches any one argument. The wildcard `:__` matches one or more remaining
 arguments, and must come last.
 """
-function unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings)
+function unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings,
+               kinds::Vector{UInt8}=argument_kinds(pattern))
     pattern.predicate === fact.predicate || return nothing
     n_pattern, n_fact = length(pattern.arguments), length(fact.arguments)
-    for (i, item) in enumerate(pattern.arguments)
+    for i in 1:n_pattern
         i <= n_fact || return nothing
-        value = fact.arguments[i]
-        if isdunderwildcard(item)
+        item, kind, value = pattern.arguments[i], kinds[i], fact.arguments[i]
+        if kind === DUNDER_ARGUMENT
             i == n_pattern || throw(ArgumentError("__ must come last in $pattern"))
             return bindings
-        elseif iswildcard(item)
+        elseif kind === WILDCARD_ARGUMENT
             continue
-        elseif isvariable(item) && !haskey(bindings, item)
-            bindings = extend(bindings, item, value)
+        elseif kind === VARIABLE_ARGUMENT && !haskey(bindings, item)
+            bindings = extend_unchecked(bindings, item, value)
         else
-            expected = isvariable(item) ? bindings[item] : item
+            expected = kind === VARIABLE_ARGUMENT ? bindings[item] : item
             samevalue(expected, value) || return nothing
         end
     end

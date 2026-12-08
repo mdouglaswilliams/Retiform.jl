@@ -109,11 +109,15 @@ node's matches, so matches are joined in the same order as without the index.
 - `key_variables::Vector{Symbol}`: the variables bound on both sides
 - `left::Dict{Tuple, OrderedSet{Match}}`: the left matches, by key
 - `right::Dict{Tuple, OrderedSet{Match}}`: the right matches, by key
+
+It is mutable, though its fields are not, so that a node holds a reference to it. The
+engine often reads it through a variable of abstract type, which would copy an immutable
+one to the heap each time.
 """
-struct JoinMemory
-    key_variables::Vector{Symbol}
-    left::Dict{Tuple, OrderedSet{Match}}
-    right::Dict{Tuple, OrderedSet{Match}}
+mutable struct JoinMemory
+    const key_variables::Vector{Symbol}
+    const left::Dict{Tuple, OrderedSet{Match}}
+    const right::Dict{Tuple, OrderedSet{Match}}
 end
 
 """
@@ -131,9 +135,17 @@ function JoinMemory(left::Union{JoinNode, Nothing}, right::Union{MatchNode, Noth
     return memory
 end
 
-"Return the key of `match` in `memory`: the values of its key variables."
-join_key(memory::JoinMemory, match::Match) =
-    Tuple(match.bindings[v] for v in memory.key_variables)
+"""
+Return the key of `match` in `memory`: the values of its key variables. The usual cases, no
+key variables or one, are built directly, which is faster than building any tuple.
+"""
+function join_key(memory::JoinMemory, match::Match)
+    variables = memory.key_variables
+    n = length(variables)
+    n == 0 && return ()
+    n == 1 && return (match.bindings[variables[1]],)
+    return Tuple(match.bindings[v] for v in variables)
+end
 
 "Add `match` to its set in `side`, the left or right index of `memory`."
 remember!(side::Dict, memory::JoinMemory, match::Match) =
@@ -165,8 +177,8 @@ A join node for a precondition that binds variables.
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
 - `by_right::Dict{Int64, OrderedSet{Match}}`: the matches joined from each right match, by
   the sequence number of its assertion, which is the first assertion of a joined match
-- `by_left::Dict{Tuple, OrderedSet{Match}}`: the matches joined from each left match, by
-  the sequence numbers of its assertions, which are the rest of a joined match's
+- `by_left::Dict{Vector{Int64}, OrderedSet{Match}}`: the matches joined from each left
+  match, by the sequence numbers of its assertions, which are the rest of a joined match's
 - `memory::JoinMemory`: the node's inputs, indexed for joining
 
 The two indexes let a retraction find the matches it removes without searching. Each set
@@ -182,24 +194,29 @@ struct BindingJoinNode <: JoinNode
     join_functions::Vector{Function}
     edge_weights::Dict{AbstractNode, Int64}
     by_right::Dict{Int64, OrderedSet{Match}}
-    by_left::Dict{Tuple, OrderedSet{Match}}
+    by_left::Dict{Vector{Int64}, OrderedSet{Match}}
     memory::JoinMemory
 
     function BindingJoinNode(id, successors, matches, left, right, join_functions,
                              edge_weights)
         node = new(id, successors, matches, left, right, join_functions, edge_weights,
-                   Dict{Int64, OrderedSet{Match}}(), Dict{Tuple, OrderedSet{Match}}(),
+                   Dict{Int64, OrderedSet{Match}}(),
+                   Dict{Vector{Int64}, OrderedSet{Match}}(),
                    JoinMemory(left, right))
         foreach(match -> index_match!(node, match), matches)
         return node
     end
 end
 
+# The keys are vectors rather than tuples: a match's assertions are a tuple whose length is
+# not known, so taking its tail or mapping over it is slow.
+
 "Return the sequence numbers of the assertions of a joined match's left match."
-left_key(joined_match::Match) = map(a -> a.seq, Base.tail(joined_match.assertions))
+left_key(joined_match::Match) =
+    Int64[joined_match.assertions[i].seq for i in 2:length(joined_match.assertions)]
 
 "Return the sequence numbers of the assertions of a left match."
-match_key(match::Match) = map(a -> a.seq, match.assertions)
+match_key(match::Match) = Int64[match.assertions[i].seq for i in eachindex(match.assertions)]
 
 function print_node(io::IO, node::BindingJoinNode; indent="")
     println(io, indent, "Binding join node: $(node.id)")
@@ -376,10 +393,16 @@ index_match!(::AbstractNode, ::Match) = nothing
 function index_match!(node::MatchNode, match::Match)
     node.by_assertion[only(match.assertions).seq] = match
     for successor in node.successors
-        remember!(successor.memory.right, successor.memory, match)
+        remember_right!(successor, match)
     end
     return nothing
 end
+
+# Function barriers: a successor's type is abstract, so it is dispatched on once, and the
+# memory is then used with its type known
+remember_right!(node::JoinNode, match::Match) =
+    remember!(node.memory.right, node.memory, match)
+forget_right!(node::JoinNode, match::Match) = forget!(node.memory.right, node.memory, match)
 
 function index_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing # the initial join node
@@ -397,7 +420,7 @@ unindex_match!(::AbstractNode, ::Match) = nothing
 function unindex_match!(node::MatchNode, match::Match)
     delete!(node.by_assertion, only(match.assertions).seq)
     for successor in node.successors
-        forget!(successor.memory.right, successor.memory, match)
+        forget_right!(successor, match)
     end
     return nothing
 end
