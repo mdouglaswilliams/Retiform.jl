@@ -1,7 +1,11 @@
 # RuleEngine.jl
 
 [![CI](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml)
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/)
+[![Docs: stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/stable/)
+[![Docs: dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/)
+[![Version](https://img.shields.io/github/v/tag/mdouglaswilliams/RuleEngine.jl?label=version&sort=semver)](https://github.com/mdouglaswilliams/RuleEngine.jl/tags)
+[![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 
