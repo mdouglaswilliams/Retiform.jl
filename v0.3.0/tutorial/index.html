@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Tutorial · RuleEngine.jl</title><meta name="title" content="Tutorial · RuleEngine.jl"/><meta property="og:title" content="Tutorial · RuleEngine.jl"/><meta property="twitter:title" content="Tutorial · RuleEngine.jl"/><meta name="description" content="Documentation for RuleEngine.jl."/><meta property="og:description" content="Documentation for RuleEngine.jl."/><meta property="twitter:description" content="Documentation for RuleEngine.jl."/><meta property="og:url" content="https://mdouglaswilliams.github.io/RuleEngine.jl/stable/tutorial/"/><meta property="twitter:url" content="https://mdouglaswilliams.github.io/RuleEngine.jl/stable/tutorial/"/><link rel="canonical" href="https://mdouglaswilliams.github.io/RuleEngine.jl/stable/tutorial/"/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">RuleEngine.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li class="is-active"><a class="tocitem" href>Tutorial</a><ul class="internal"><li><a class="tocitem" href="#Facts-and-a-first-rule"><span>Facts and a first rule</span></a></li><li><a class="tocitem" href="#Changing-facts"><span>Changing facts</span></a></li><li><a class="tocitem" href="#Tracing"><span>Tracing</span></a></li><li><a class="tocitem" href="#Adding-facts-as-you-go"><span>Adding facts as you go</span></a></li><li><a class="tocitem" href="#Stopping"><span>Stopping</span></a></li><li><a class="tocitem" href="#Next-steps"><span>Next steps</span></a></li></ul></li><li><a class="tocitem" href="../language/">The Rule Language</a></li><li><a class="tocitem" href="../examples/">Examples</a></li><li><a class="tocitem" href="../api/">API Reference</a></li><li><a class="tocitem" href="../internals/">Internals</a></li><li><a class="tocitem" href="../internal_api/">Internal API: Language</a></li><li><a class="tocitem" href="../internal_api_engine/">Internal API: Engine</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Tutorial</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Tutorial</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/RuleEngine.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/RuleEngine.jl/blob/main/docs/src/tutorial.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Tutorial"><a class="docs-heading-anchor" href="#Tutorial">Tutorial</a><a id="Tutorial-1"></a><a class="docs-heading-anchor-permalink" href="#Tutorial" title="Permalink"></a></h1><p>This tutorial builds a small program that keeps a shop&#39;s shelves stocked. It introduces facts, rules, constraints, existential patterns, retraction, tracing, and stopping an inference. Each step can be typed into the Julia REPL after <code>using RuleEngine</code>.</p><h2 id="Facts-and-a-first-rule"><a class="docs-heading-anchor" href="#Facts-and-a-first-rule">Facts and a first rule</a><a id="Facts-and-a-first-rule-1"></a><a class="docs-heading-anchor-permalink" href="#Facts-and-a-first-rule" title="Permalink"></a></h2><p>A <strong>ruleset</strong> holds rules and the facts to start with:</p><pre><code class="language-julia-repl hljs">julia&gt; shop = Ruleset();</code></pre><p>A <strong>fact</strong> has a predicate and arguments. <code>stock(apples, 3)</code> says the shop has 3 apples. <code>@facts</code> adds facts to a ruleset; they are asserted when the ruleset is activated:</p><pre><code class="language-julia-repl hljs">julia&gt; @facts (inventory, shop) begin
+           stock(apples, 3)
+           stock(pears, 12)
+       end;</code></pre><p>A <strong>rule</strong> has preconditions, which are patterns that match facts, and an action, which runs once for each combination of facts that matches them. This rule orders 10 more of any item that is running low:</p><pre><code class="language-julia-repl hljs">julia&gt; @rule (reorder, shop) begin
+           stock(_item, _count &lt; 5)
+           =&gt;
+           @posit order(_item, 10)
+       end;</code></pre><ul><li><code>_item</code> and <code>_count</code> are <strong>variables</strong>: names that start with an underscore. A variable matches any value, and the action can use it.</li><li><code>_count &lt; 5</code> is a <strong>constraint</strong>: the precondition only matches if it is true.</li><li><code>@posit</code> asserts a new fact. In it, <code>_item</code> is replaced by its value, and a plain symbol such as <code>order</code> is taken literally.</li></ul><p>To run the rules, create an <strong>inference</strong> with <code>@inference</code>, activate the ruleset in it, and start it. <code>wm()</code> prints the working memory, which holds the facts:</p><pre><code class="language-julia-repl hljs">julia&gt; @inference begin
+           activate(shop)
+           start_inference()
+           wm()
+       end
+Working Memory: 3 entries
+  f-1: stock(apples, 3)
+  f-2: stock(pears, 12)
+  f-3: order(apples, 10)</code></pre><p>Only the apples were low, so only they were ordered. Each fact is numbered in the order it was asserted.</p><h2 id="Changing-facts"><a class="docs-heading-anchor" href="#Changing-facts">Changing facts</a><a id="Changing-facts-1"></a><a class="docs-heading-anchor-permalink" href="#Changing-facts" title="Permalink"></a></h2><p>When an order arrives, its amount should be added to the stock and the order removed. To change a fact, a rule binds it to a variable with <code>=</code>:</p><pre><code class="language-julia hljs">@rule (receive, shop) begin
+    _order = order(_item, _amount)
+    _stock = stock(_item, _count)
+    =&gt;
+    retract(_order)
+    @replace(_stock, stock(_item, $(_count + _amount)))
+end</code></pre><ul><li><code>_order</code> is bound to the order fact, and <code>retract</code> removes it.</li><li><code>@replace</code> removes the old stock fact and asserts a new one. <code>$(...)</code> inserts the value of a Julia expression.</li><li><code>_item</code> appears in both preconditions, so they only match facts about the same item.</li></ul><p>There is a problem, though. The <code>reorder</code> rule orders apples whenever there are fewer than 5 in stock, even if an order is already on its way. The <code>no</code> existential fixes this. A precondition <code>no(&lt;pattern&gt;)</code> holds when no fact matches the pattern. Here <code>_</code> is a <strong>wildcard</strong>, which matches any one argument.</p><p>Here is the whole ruleset again, with both rules and the improved <code>reorder</code>:</p><pre><code class="language-julia-repl hljs">julia&gt; shop = Ruleset();
+
+julia&gt; @facts (inventory, shop) begin
+           stock(apples, 3)
+           stock(pears, 12)
+       end;
+
+julia&gt; @rule (reorder, shop) begin
+           stock(_item, _count &lt; 5)
+           no(order(_item, _))
+           =&gt;
+           @posit order(_item, 10)
+       end;
+
+julia&gt; @rule (receive, shop) begin
+           _order = order(_item, _amount)
+           _stock = stock(_item, _count)
+           =&gt;
+           retract(_order)
+           @replace(_stock, stock(_item, $(_count + _amount)))
+       end;</code></pre><h2 id="Tracing"><a class="docs-heading-anchor" href="#Tracing">Tracing</a><a id="Tracing-1"></a><a class="docs-heading-anchor-permalink" href="#Tracing" title="Permalink"></a></h2><p>Setting an inference&#39;s <code>trace</code> field to <code>true</code> prints each fact as it is asserted (<code>&gt;&gt;&gt;</code>) or retracted (<code>&lt;&lt;&lt;</code>), each rule instance as it is added to the agenda (<code>==&gt;</code>) or removed from it (<code>&lt;==</code>), and each rule as it runs:</p><pre><code class="language-julia-repl hljs">julia&gt; @inference begin
+           active_inference().trace = true
+           activate(shop)
+           start_inference()
+           wm()
+       end
+&gt;&gt;&gt; f-1: stock(apples, 3)
+&gt;&gt;&gt; f-2: stock(pears, 12)
+--- Start Inference ---
+==&gt; reorder(0:1): ([f-1], {_item=&gt;apples(Symbol), _count=&gt;3(Int64)})
+--- 1: reorder ---
+&lt;== reorder(0:1): ([f-1], {_item=&gt;apples(Symbol), _count=&gt;3(Int64)})
+&gt;&gt;&gt; f-3: order(apples, 10)
+==&gt; receive(0:2): ([f-1, f-3], {_stock=&gt;f-1(Assertion), _count=&gt;3(Int64), _order=&gt;f-3(Assertion), _item=&gt;apples(Symbol), _amount=&gt;10(Int64)})
+--- 2: receive ---
+&lt;== receive(0:2): ([f-1, f-3], {_stock=&gt;f-1(Assertion), _count=&gt;3(Int64), _order=&gt;f-3(Assertion), _item=&gt;apples(Symbol), _amount=&gt;10(Int64)})
+&lt;&lt;&lt; f-3: order(apples, 10)
+==&gt; reorder(0:3): ([f-1], {_item=&gt;apples(Symbol), _count=&gt;3(Int64)})
+&lt;&lt;&lt; f-1: stock(apples, 3)
+&lt;== reorder(0:3): ([f-1], {_item=&gt;apples(Symbol), _count=&gt;3(Int64)})
+&gt;&gt;&gt; f-4: stock(apples, 13)
+Working Memory: 2 entries
+  f-2: stock(pears, 12)
+  f-4: stock(apples, 13)</code></pre><p>The trace shows the engine at work. When <code>receive</code> retracts the order, <code>reorder</code> matches the apples again, because there is no longer an order for them. But <code>receive</code> then retracts the old stock fact, so that rule instance is removed from the agenda before it can run.</p><h2 id="Adding-facts-as-you-go"><a class="docs-heading-anchor" href="#Adding-facts-as-you-go">Adding facts as you go</a><a id="Adding-facts-as-you-go-1"></a><a class="docs-heading-anchor-permalink" href="#Adding-facts-as-you-go" title="Permalink"></a></h2><p>An inference can be kept in a variable, and run again after more facts are added:</p><pre><code class="language-julia-repl hljs">julia&gt; inference = Inference();
+
+julia&gt; @inference inference begin
+           activate(shop)
+           start_inference()
+       end
+
+julia&gt; @inference inference begin
+           @posit stock(plums, 1)
+           start_inference()
+           wm()
+       end
+Working Memory: 3 entries
+  f-2: stock(pears, 12)
+  f-4: stock(apples, 13)
+  f-7: stock(plums, 11)</code></pre><h2 id="Stopping"><a class="docs-heading-anchor" href="#Stopping">Stopping</a><a id="Stopping-1"></a><a class="docs-heading-anchor-permalink" href="#Stopping" title="Permalink"></a></h2><p>A rule&#39;s action can stop the inference with <code>succeed()</code>, <code>fail()</code>, or <code>stop_simulation()</code>. <code>start_inference</code> then returns <code>true</code>, <code>false</code>, or <code>nothing</code>. A higher <strong>priority</strong> makes a rule run before others; the default is 0.</p><pre><code class="language-julia-repl hljs">julia&gt; @rule (sold_out, shop, priority = 10) begin
+           stock(_item, 0)
+           =&gt;
+           println(&quot;Sold out of &quot;, _item)
+           fail()
+       end;
+
+julia&gt; @inference begin
+           activate(shop)
+           @posit stock(figs, 0)
+           start_inference()
+       end
+Sold out of figs
+false</code></pre><h2 id="Next-steps"><a class="docs-heading-anchor" href="#Next-steps">Next steps</a><a id="Next-steps-1"></a><a class="docs-heading-anchor-permalink" href="#Next-steps" title="Permalink"></a></h2><ul><li><a href="../language/#The-Rule-Language">The Rule Language</a> describes everything a rule can contain.</li><li><a href="../examples/#Examples">Examples</a> walks through three larger programs.</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../language/">The Rule Language »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 8 December 2026 19:04">Tuesday 8 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
