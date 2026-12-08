@@ -21,7 +21,7 @@ makedocs(
     format = Documenter.HTML(
         # Plain file links work when the pages are opened from disk
         prettyurls = get(ENV, "CI", nothing) == "true",
-        canonical = "https://mdouglaswilliams.github.io/RuleEngine.jl/dev/",
+        canonical = "https://mdouglaswilliams.github.io/RuleEngine.jl/stable/",
         edit_link = "main",
     ),
     pages = [

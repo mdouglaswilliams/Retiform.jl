@@ -77,9 +77,11 @@ Working Memory: 4 entries
 
 ## Documentation
 
-The [documentation](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/) has a tutorial, a
-reference for the rule language, a walk-through of the examples, the API reference, and
-notes on how the engine works. It is built with
+The [documentation](https://mdouglaswilliams.github.io/RuleEngine.jl/stable/) has a
+tutorial, a reference for the rule language, a walk-through of the examples, the API
+reference, and notes on how the engine works. It describes the latest release; the
+[development version](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/) describes the
+`main` branch. It is built with
 [Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this
 folder:
 
