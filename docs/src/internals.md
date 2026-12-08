@@ -60,6 +60,13 @@ Retracting a fact sends it down the same paths, removing every match that contai
 any rule instance built from one. Existential join nodes may pass matches on when a
 retraction makes a `no` pattern true.
 
+Retraction finds the matches to remove through indexes, without searching. A match node
+indexes its matches by the sequence number of their one assertion. A binding join node
+indexes each joined match twice: by its right match's assertion, which is the joined
+match's first, and by the sequence numbers of its left match's assertions, which are the
+rest. An existential join node passes its left matches on unchanged, so the match it
+removes is the left match itself.
+
 ## The agenda and the main loop
 
 The agenda is a sorted dictionary from priority to a queue of rule instances, highest

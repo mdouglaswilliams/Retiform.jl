@@ -664,15 +664,11 @@ or nonmatch through the rule network.
 function unmatch(match_node::MatchNode, assertion::Assertion)
     # Decrement match node - used for existential processing
     match_node.n[] -= 1
-    # Search for assertion in match node matches and remove it if found
-    # Note that there is exactly one assertion in a match node match and there
-    # can only be one match for an assertion.
-    for match in match_node.matches
-        if match.assertions[1] === assertion # exactly one assertion
-            # Remove match
-            unpropagate_match_to_successors(match, match_node)
-            return nothing # at most one match
-        end
+    # Find the assertion's match, of which there is at most one, and remove it if found
+    match = get(match_node.by_assertion, assertion.seq, nothing)
+    if !isnothing(match)
+        unpropagate_match_to_successors(match, match_node)
+        return nothing
     end
     # Unpropagate nonmatch to successors
     unpropagate_nonmatch_to_successors(match_node)
@@ -1024,13 +1020,10 @@ end
     unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
 """
 function unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
-    assertion = right_match.assertions[1] # A right match has exactly 1 assertion
-    # A joined match starts with the assertion of its right match. The matches are
-    # collected first, as unpropagating them removes them from the node.
-    for joined_match in collect(target.matches)
-        if first(joined_match.assertions) === assertion
-            unpropagate_match_to_successors(joined_match, target)
-        end
+    # The node indexes the matches joined from each right match, by its one assertion
+    seq = only(right_match.assertions).seq
+    for joined_match in take_bucket!(target.by_right, seq)
+        unpropagate_match_to_successors(joined_match, target)
     end
 end
 
@@ -1074,24 +1067,28 @@ function unpropagate_match(right_match::Match, source::MatchNode, target::Existe
     end
 end
 
+"""
+    unpropagate_match(match::Match, source::JoinNode, target::BindingJoinNode)
+
+Unpropagate a left match from a join node to a binding join node: remove the matches
+joined from it, which the node indexes by the left match's assertions.
+"""
 function unpropagate_match(match::Match, source::JoinNode, target::BindingJoinNode)
-    # Unpropagate match to successors. The matches are collected first, as unpropagating
-    # them removes them from the node.
-    for node_match in collect(target.matches)
-        if issuffix(match, node_match)
-            unpropagate_match_to_successors(node_match, target)
-        end
+    for joined_match in take_bucket!(target.by_left, match_key(match))
+        unpropagate_match_to_successors(joined_match, target)
     end
 end
 
+"""
+    unpropagate_match(match::Match, source::JoinNode, target::ExistentialJoinNode)
+
+Unpropagate a left match from a join node to an existential join node. The node passes on
+its left matches unchanged, so the only match to remove is the left match itself.
+"""
 function unpropagate_match(match::Match, source::JoinNode, target::ExistentialJoinNode)
     delete!(target.counts, match)
-    # Unpropagate match to successors
-    for node_match in collect(target.matches)
-        if issuffix(match, node_match)
-            unpropagate_match_to_successors(node_match, target)
-        end
-    end
+    match ∈ target.matches && unpropagate_match_to_successors(match, target)
+    return nothing
 end
 
 function unpropagate_match(match::Match, source::JoinNode, target::RuleNode)

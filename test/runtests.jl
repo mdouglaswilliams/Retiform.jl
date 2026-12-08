@@ -133,13 +133,11 @@ using Test
     @testset "Matches" begin
         a = [Assertion(i, Fact(:p, (i,))) for i in 1:3]
         match(assertions) = RuleEngine.Match(assertions, RuleEngine.null_bindings)
-        for suffix in (a[1:0], a[3:3], a[2:3], a)
-            @test RuleEngine.issuffix(match(suffix), match(a))
-        end
-        for other in (a[1:1], a[1:2], a[[1, 3]])
-            @test !RuleEngine.issuffix(match(other), match(a))
-        end
-        @test !RuleEngine.issuffix(match(a), match(a[2:3]))
+        # A joined match's left key is the key of the left match it was joined from: its
+        # assertions without the first
+        @test RuleEngine.match_key(match(a)) == (1, 2, 3)
+        @test RuleEngine.left_key(match(a)) == RuleEngine.match_key(match(a[2:3])) == (2, 3)
+        @test RuleEngine.left_key(match(a[1:1])) == RuleEngine.match_key(match(a[1:0])) == ()
 
         bindings = RuleEngine.extend(RuleEngine.null_bindings, :_x, 1)
         @test string(RuleEngine.Match(a[1:2], bindings)) == "([f-1, f-2], {_x=>1(Int64)})"
@@ -1302,8 +1300,27 @@ using Test
                 Set(i.match for i in instances if i.rule_node === node) ==
                     Set(node.matches) == Set(keys(node.instances))
             end
-            return rule_matches(inference) == rule_matches(fresh) && agenda_consistent,
+            return rule_matches(inference) == rule_matches(fresh) && agenda_consistent &&
+                   indexes_consistent(inference),
                    errors
+        end
+
+        # Return whether every node's indexes hold exactly its matches
+        function indexes_consistent(inference)
+            indexed(index) = [m for bucket in values(index) for m in bucket]
+            same(index, node) = (all(!isempty, values(index)) &&
+                                 sort(string.(indexed(index))) == sort(string.(node.matches)))
+            match_nodes = reduce(vcat, collect(values(inference.match_index)); init=[])
+            join_nodes = Set{RuleEngine.BindingJoinNode}()
+            pending = Any[inference.initial_join]
+            while !isempty(pending)
+                node = pop!(pending)
+                node isa RuleEngine.BindingJoinNode && node !== inference.initial_join &&
+                    push!(join_nodes, node)
+                append!(pending, node.successors)
+            end
+            all(node -> Set(values(node.by_assertion)) == Set(node.matches), match_nodes) &&
+                all(node -> same(node.by_right, node) && same(node.by_left, node), join_nodes)
         end
 
         results = [trial(seed) for seed in 1:500]

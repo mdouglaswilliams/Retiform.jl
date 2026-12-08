@@ -68,14 +68,3 @@ end
 
 "The match with no assertions and no bindings."
 const null_match = Match((), null_bindings)
-
-"""
-    issuffix(x::Match, y::Match)
-
-Return `true` if the assertions of `y` end with the assertions of `x`.
-"""
-function issuffix(x::Match, y::Match)
-    offset = length(y.assertions) - length(x.assertions)
-    offset >= 0 || return false
-    all(i -> x.assertions[i] === y.assertions[offset + i], eachindex(x.assertions))
-end

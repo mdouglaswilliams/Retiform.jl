@@ -55,6 +55,8 @@ A node that matches assertions against the pattern of one rule precondition.
 - `precondition::Precondition`: the precondition whose pattern is matched
 - `match_functions::Vector{Function}`: the constraint functions checked for each match
 - `n::Base.RefValue{Int64}`: a mutable count, read and updated with `n[]`
+- `by_assertion::Dict{Int64, Match}`: each match, by the sequence number of its one
+  assertion, so that a retraction finds it without searching
 """
 struct MatchNode <: AbstractNode
     id::String
@@ -63,6 +65,12 @@ struct MatchNode <: AbstractNode
     precondition::Precondition
     match_functions::Vector{Function}
     n::Base.RefValue{Int64}
+    by_assertion::Dict{Int64, Match}
+
+    function MatchNode(id, successors, matches, precondition, match_functions, n)
+        by_assertion = Dict{Int64, Match}(only(m.assertions).seq => m for m in matches)
+        new(id, successors, matches, precondition, match_functions, n, by_assertion)
+    end
 end
 
 function print_node(io::IO, node::MatchNode; indent="")
@@ -95,6 +103,14 @@ A join node for a precondition that binds variables.
 - `right::Union{MatchNode, Nothing}`: the match node, or nothing
 - `join_functions::Vector{Function}`: the constraint functions checked for each join
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
+- `by_right::Dict{Int64, OrderedSet{Match}}`: the matches joined from each right match, by
+  the sequence number of its assertion, which is the first assertion of a joined match
+- `by_left::Dict{Tuple, OrderedSet{Match}}`: the matches joined from each left match, by
+  the sequence numbers of its assertions, which are the rest of a joined match's
+
+The two indexes let a retraction find the matches it removes without searching. Each set
+keeps its matches in the order they were added. The initial join node, which has no
+inputs, is not indexed.
 """
 struct BindingJoinNode <: JoinNode
     id::String
@@ -104,7 +120,23 @@ struct BindingJoinNode <: JoinNode
     right::Union{MatchNode, Nothing}
     join_functions::Vector{Function}
     edge_weights::Dict{AbstractNode, Int64}
+    by_right::Dict{Int64, OrderedSet{Match}}
+    by_left::Dict{Tuple, OrderedSet{Match}}
+
+    function BindingJoinNode(id, successors, matches, left, right, join_functions,
+                             edge_weights)
+        node = new(id, successors, matches, left, right, join_functions, edge_weights,
+                   Dict{Int64, OrderedSet{Match}}(), Dict{Tuple, OrderedSet{Match}}())
+        foreach(match -> index_match!(node, match), matches)
+        return node
+    end
 end
+
+"Return the sequence numbers of the assertions of a joined match's left match."
+left_key(joined_match::Match) = map(a -> a.seq, Base.tail(joined_match.assertions))
+
+"Return the sequence numbers of the assertions of a left match."
+match_key(match::Match) = map(a -> a.seq, match.assertions)
 
 function print_node(io::IO, node::BindingJoinNode; indent="")
     println(io, indent, "Binding join node: $(node.id)")
@@ -238,13 +270,60 @@ function link_nodes(predecessor::AbstractNode, successor::AbstractNode)
     push!(predecessor.successors, successor)
 end
 
-"Add a `match` to the `node`."
+"Add a `match` to the `node`, and to its indexes if it has any."
 function add_match(match::Match, node::AbstractNode)
     push!(node.matches, match)
-end
-
-"Remove `match` from the `from` node, if it is there."
-function remove_match(match::Match, from::AbstractNode)
-    delete!(from.matches, match)
+    index_match!(node, match)
     return nothing
 end
+
+"Remove `match` from the `from` node, and from its indexes if it has any, if it is there."
+function remove_match(match::Match, from::AbstractNode)
+    delete!(from.matches, match)
+    unindex_match!(from, match)
+    return nothing
+end
+
+"Add `match` to the indexes of `node`. Most nodes have none."
+index_match!(::AbstractNode, ::Match) = nothing
+
+index_match!(node::MatchNode, match::Match) =
+    (node.by_assertion[only(match.assertions).seq] = match; nothing)
+
+function index_match!(node::BindingJoinNode, match::Match)
+    isnothing(node.right) && return nothing # the initial join node
+    push!(get!(OrderedSet{Match}, node.by_right, first(match.assertions).seq), match)
+    push!(get!(OrderedSet{Match}, node.by_left, left_key(match)), match)
+    return nothing
+end
+
+"Remove `match` from the indexes of `node`, if it is there."
+unindex_match!(::AbstractNode, ::Match) = nothing
+
+# A match node has at most one match for each assertion
+unindex_match!(node::MatchNode, match::Match) =
+    (delete!(node.by_assertion, only(match.assertions).seq); nothing)
+
+function unindex_match!(node::BindingJoinNode, match::Match)
+    isnothing(node.right) && return nothing
+    delete_from_bucket!(node.by_right, first(match.assertions).seq, match)
+    delete_from_bucket!(node.by_left, left_key(match), match)
+    return nothing
+end
+
+"Delete `match` from the set for `key` in `index`, and delete the set if it is then empty."
+function delete_from_bucket!(index::Dict, key, match::Match)
+    bucket = get(index, key, nothing)
+    isnothing(bucket) && return nothing
+    delete!(bucket, match)
+    isempty(bucket) && delete!(index, key)
+    return nothing
+end
+
+"""
+    take_bucket!(index::Dict, key)
+
+Remove the set for `key` from `index` and return it, or an empty tuple if there is none.
+The caller can then remove its matches from the node, which no longer changes the set.
+"""
+take_bucket!(index::Dict, key) = something(pop!(index, key, nothing), ())
