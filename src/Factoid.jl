@@ -134,8 +134,8 @@ Base.hash(x::Pattern, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Patter
     ispattern(x)
 
 Return `true` if `x` is a well-formed [`Pattern`](@ref): its predicate is not a wildcard or
-variable, and every argument is a number, a string, or a symbol. Unlike in a fact, symbol
-arguments may be wildcards or variables, but `__` may only be the last argument.
+variable, and every argument is a number, a string, a symbol, or `nothing`. Unlike in a
+fact, symbol arguments may be wildcards or variables, but `__` may only be the last argument.
 
 # Examples
 ```jldoctest
@@ -152,6 +152,7 @@ ispattern(x::Pattern) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicat
                         all(item->(isa(item, Bool) ||
                                    isa(item, Number) ||
                                    isa(item, String) ||
+                                   isnothing(item) ||
                                    isa(item, Symbol)),
                             x.arguments) &&
                         !any(isdunderwildcard, x.arguments[1:end-1])

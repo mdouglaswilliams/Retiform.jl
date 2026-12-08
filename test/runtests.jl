@@ -55,6 +55,7 @@ using Test
     @testset "Patterns" begin
         @test ispattern(Pattern(:parent, (:bob, :_x, :_, "al", 1, :__)))
         @test ispattern(Pattern(:parent, (:__,)))
+        @test ispattern(Pattern(:parent, (:bob, nothing)))
         # __ can only be last
         @test !ispattern(Pattern(:parent, (:__, :bob)))
         @test !ispattern(Pattern(:parent, (:bob, :__, :__)))
@@ -1004,6 +1005,31 @@ using Test
                        F(:started, :before), F(:started, :after),
                        F(:unblocked, :before), F(:unblocked, :after),
                        (F(:q, i, name) for i in 1:3, name in (:before, :after))...])
+        end
+
+        # The name nothing means the value nothing in patterns, @facts, and @posit, and
+        # does not match the symbol :nothing
+        rules = RuleEngine.Ruleset(:nothing)
+        RuleEngine.@facts (initial, rules) begin
+            p(1, nothing)
+            p(2, _)
+            p(3, value)
+        end
+        RuleEngine.@rule (empty, rules) begin
+            p(_x, nothing)
+            =>
+            RuleEngine.@posit empty(_x, nothing)
+        end
+        @test rules.rules[1].preconditions[1].match_pattern == Pattern(:p, (:_x, nothing))
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            RuleEngine.@posit p(4, nothing)
+            RuleEngine.assert(F(:p, 5, :nothing))
+            RuleEngine.start_inference()
+            @test Set(f for f in facts(inference) if f.predicate === :empty) ==
+                  Set([F(:empty, 1, nothing), F(:empty, 2, nothing),
+                       F(:empty, 4, nothing)])
         end
     end
 

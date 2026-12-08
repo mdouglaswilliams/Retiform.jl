@@ -379,7 +379,7 @@ end
 Return the match argument and the constraint, or `nothing`, for a pattern argument.
 """
 function parse_argument(arg)
-    isa(arg, Union{Number, String, Symbol}) && return (arg, nothing)
+    isa(arg, Union{Nothing, Number, String, Symbol}) && return (arg, nothing)
     # <variable>:<constraint>
     split = split_constraint(arg)
     if !isnothing(split)
@@ -401,12 +401,16 @@ function parse_argument(arg)
     throw(ArgumentError("Unknown pattern argument $arg"))
 end
 
-"Return the full pattern for `expr`, whose arguments may include constraints."
+"""
+Return the full pattern for `expr`, whose arguments may include constraints. The name
+`nothing` becomes the value `nothing`.
+"""
 function parse_pattern(expr)
     isa(expr, Expr) && expr.head === :call &&
         isa(expr.args[1], Symbol) && Base.isidentifier(expr.args[1]) ||
         throw(ArgumentError("Expected a pattern, given $expr"))
-    return Pattern(expr.args[1], Tuple(expr.args[2:end]))
+    return Pattern(expr.args[1],
+                   Tuple(arg === :nothing ? nothing : arg for arg in expr.args[2:end]))
 end
 
 "Return the symbol and value expression for a pragma, `<symbol> = <value>`."
@@ -514,7 +518,7 @@ replaces it and keeps its position.
 - <pattern>
 
 # Pattern arguments
-- constant - a number, string, or symbol, which matches itself
+- constant - a number, string, symbol, or `nothing`, which matches itself
 - wildcard - matches anything without binding
 - variable - matches anything with binding
 - variable:<boolean expression> - matches anything with binding if the
@@ -596,8 +600,8 @@ Specify a list of initial facts that are asserted when the ruleset is activated.
 - <fact>...: the initial facts (not evaluated)
 
 # Notes
-- A wildcard (_) in a fact is replaced with nothing and is used to signify that
-  a field in a fact has no value
+- A wildcard (_) or `nothing` in a fact is replaced with nothing and is used to
+  signify that a field in a fact has no value
 """
 macro facts(spec, body)
     # Spec is (<name>, <ruleset>)

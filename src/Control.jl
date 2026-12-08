@@ -199,7 +199,7 @@ not evaluated unless they are variables or interpolated with a dollar sign, as i
 `\$(expr)`.
 
 # Clause arguments
-- wildcard: insert nothing
+- wildcard or `nothing`: insert nothing
 - variable: use its (escaped) value
 - symbol: quote it
 - `\$(expr)`: interpolation, which inserts the value of `expr`
@@ -227,7 +227,7 @@ function posit_arguments(clause)
     args = Any[QuoteNode(clause.args[1])]
     for arg in clause.args[2:end]
         if isa(arg, Symbol) # Symbols - including wildcards and variables
-            if iswildcard(arg) # wildcard - insert nothing
+            if iswildcard(arg) || arg === :nothing # wildcard or nothing - insert nothing
                 push!(args, nothing)
             elseif isvariable(arg) # variable - use its (escaped) value
                 push!(args, esc(arg))

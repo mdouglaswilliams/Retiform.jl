@@ -33,7 +33,7 @@ so `p(1)` and `p(1.0)` are the same fact, but `true` and `1` are different.
 end
 ```
 
-The name is not used yet. In a fact, `_` stands for `nothing`, as in
+The name is not used yet. In a fact, `_` or `nothing` stands for the value `nothing`, as in
 `parents(loree, _, jason)`.
 
 ## Patterns
@@ -43,6 +43,7 @@ A pattern looks like a fact, but its arguments can also be:
 | Argument | Matches |
 |----------|---------|
 | a constant, such as `3` or `left` | that value |
+| `nothing` | the value `nothing`, not the symbol `:nothing` |
 | a variable, such as `_x` | any value, which it binds |
 | `_` | any one value, without binding it |
 | `__` | one or more values at the end of the fact, without binding them |
@@ -139,7 +140,7 @@ In `@posit` and `@replace`, the arguments of the fact are:
 | Argument | Becomes |
 |----------|---------|
 | a variable such as `_x` | its value |
-| `_` | `nothing` |
+| `_` or `nothing` | `nothing` |
 | a plain name such as `left` | the symbol `:left` |
 | `$(<expression>)` | the value of the expression |
 | anything else, such as `3` or `"text"` | its value |
@@ -202,4 +203,3 @@ once. If one of its facts is retracted before it runs, it is removed from the ag
 - Backward chaining is not implemented. Activating a ruleset with a backward rule throws
   an `ArgumentError`.
 - `no` and `all` are the only existentials.
-- A pattern cannot match `nothing` by name.

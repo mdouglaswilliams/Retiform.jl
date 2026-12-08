@@ -102,7 +102,6 @@ The [examples](examples) folder has three complete programs. Run each one from t
 - Backward chaining is not implemented. Activating a ruleset with a backward rule throws
   an `ArgumentError`.
 - `no` and `all` are the only existentials.
-- A pattern cannot match `nothing` by name.
 
 ## Development
 
@@ -112,7 +111,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 405 tests. They cover every source file, the engine running complete rulesets,
+There are 408 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
