@@ -91,6 +91,66 @@ left, with those of a match node, on the right: [`BindingJoinNode`](@ref) and
 abstract type JoinNode <: AbstractNode end
 
 """
+    struct JoinMemory
+
+A join node's own record of its inputs, indexed for joining: its left matches and its
+right matches, each by the values of the join's key variables, the variables that both
+sides bind. A match can only join with those that have the same key, so it is compared with
+one set rather than every match on the other side.
+
+Values that [`samevalue`](@ref RuleEngine.samevalue) finds the same are `isequal`, so they
+have the same key. The converse is not true, as for `true` and `1`, so a join must still
+compare the matches. With no key variables, every match has the key `()`.
+
+Each set keeps its matches in the order they arrived, which is the order of the input
+node's matches, so matches are joined in the same order as without the index.
+
+# Fields
+- `key_variables::Vector{Symbol}`: the variables bound on both sides
+- `left::Dict{Tuple, OrderedSet{Match}}`: the left matches, by key
+- `right::Dict{Tuple, OrderedSet{Match}}`: the right matches, by key
+"""
+struct JoinMemory
+    key_variables::Vector{Symbol}
+    left::Dict{Tuple, OrderedSet{Match}}
+    right::Dict{Tuple, OrderedSet{Match}}
+end
+
+"""
+    JoinMemory(left::Union{JoinNode, Nothing}, right::Union{MatchNode, Nothing})
+
+Return the memory for a new join node with these inputs, holding the right node's current
+matches. The left matches are added as they are passed to the node.
+"""
+function JoinMemory(left::Union{JoinNode, Nothing}, right::Union{MatchNode, Nothing})
+    variables = isnothing(right) ? Symbol[] :
+                intersect(right.precondition.clause.match_variables, bound_variables(left))
+    memory = JoinMemory(variables, Dict{Tuple, OrderedSet{Match}}(),
+                        Dict{Tuple, OrderedSet{Match}}())
+    isnothing(right) || foreach(match -> remember!(memory.right, memory, match), right.matches)
+    return memory
+end
+
+"Return the key of `match` in `memory`: the values of its key variables."
+join_key(memory::JoinMemory, match::Match) =
+    Tuple(match.bindings[v] for v in memory.key_variables)
+
+"Add `match` to its set in `side`, the left or right index of `memory`."
+remember!(side::Dict, memory::JoinMemory, match::Match) =
+    (push!(get!(OrderedSet{Match}, side, join_key(memory, match)), match); nothing)
+
+"Remove `match` from its set in `side`, the left or right index of `memory`."
+forget!(side::Dict, memory::JoinMemory, match::Match) =
+    delete_from_bucket!(side, join_key(memory, match), match)
+
+"""
+Return the matches in `side`, the left or right index of `memory`, that may join with
+`match`, which comes from the other side: those with its key.
+"""
+candidates(side::Dict, memory::JoinMemory, match::Match) =
+    get(side, join_key(memory, match), ())
+
+"""
     struct BindingJoinNode
 
 A join node for a precondition that binds variables.
@@ -107,6 +167,7 @@ A join node for a precondition that binds variables.
   the sequence number of its assertion, which is the first assertion of a joined match
 - `by_left::Dict{Tuple, OrderedSet{Match}}`: the matches joined from each left match, by
   the sequence numbers of its assertions, which are the rest of a joined match's
+- `memory::JoinMemory`: the node's inputs, indexed for joining
 
 The two indexes let a retraction find the matches it removes without searching. Each set
 keeps its matches in the order they were added. The initial join node, which has no
@@ -122,11 +183,13 @@ struct BindingJoinNode <: JoinNode
     edge_weights::Dict{AbstractNode, Int64}
     by_right::Dict{Int64, OrderedSet{Match}}
     by_left::Dict{Tuple, OrderedSet{Match}}
+    memory::JoinMemory
 
     function BindingJoinNode(id, successors, matches, left, right, join_functions,
                              edge_weights)
         node = new(id, successors, matches, left, right, join_functions, edge_weights,
-                   Dict{Int64, OrderedSet{Match}}(), Dict{Tuple, OrderedSet{Match}}())
+                   Dict{Int64, OrderedSet{Match}}(), Dict{Tuple, OrderedSet{Match}}(),
+                   JoinMemory(left, right))
         foreach(match -> index_match!(node, match), matches)
         return node
     end
@@ -159,6 +222,7 @@ variables for later preconditions.
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
 - `existential::Symbol`: the existential, `:no` or `:all`
 - `counts::Counts`: the match counts for the existential pattern
+- `memory::JoinMemory`: the node's inputs, indexed for joining
 """
 struct ExistentialJoinNode <: JoinNode
     id::String
@@ -170,7 +234,26 @@ struct ExistentialJoinNode <: JoinNode
     edge_weights::Dict{AbstractNode, Int64}
     existential::Symbol
     counts::Counts
+    memory::JoinMemory
+
+    ExistentialJoinNode(id, successors, matches, left, right, join_functions, edge_weights,
+                        existential, counts) =
+        new(id, successors, matches, left, right, join_functions, edge_weights,
+            existential, counts, JoinMemory(left, right))
 end
+
+"""
+    bound_variables(node::Union{JoinNode, Nothing})
+
+Return the variables bound in the matches of a join node. A binding join node adds those of
+its match node to those of the node before it. An existential join node passes on the
+matches of the node before it, so it binds no more.
+"""
+bound_variables(::Nothing) = Symbol[]
+bound_variables(node::BindingJoinNode) =
+    isnothing(node.right) ? Symbol[] :
+    union(bound_variables(node.left), node.right.precondition.clause.match_variables)
+bound_variables(node::ExistentialJoinNode) = bound_variables(node.left)
 
 function print_node(io::IO, node::ExistentialJoinNode; indent="")
     println(io, indent, "Existential join node: $(node.id)")
@@ -287,8 +370,16 @@ end
 "Add `match` to the indexes of `node`. Most nodes have none."
 index_match!(::AbstractNode, ::Match) = nothing
 
-index_match!(node::MatchNode, match::Match) =
-    (node.by_assertion[only(match.assertions).seq] = match; nothing)
+# A match node also adds the match to the right memory of each join node it feeds, before
+# any of them is passed the match. A join node can then be passed a left match, by an
+# earlier one, while the match node is passing on this match, and still find it.
+function index_match!(node::MatchNode, match::Match)
+    node.by_assertion[only(match.assertions).seq] = match
+    for successor in node.successors
+        remember!(successor.memory.right, successor.memory, match)
+    end
+    return nothing
+end
 
 function index_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing # the initial join node
@@ -300,9 +391,16 @@ end
 "Remove `match` from the indexes of `node`, if it is there."
 unindex_match!(::AbstractNode, ::Match) = nothing
 
-# A match node has at most one match for each assertion
-unindex_match!(node::MatchNode, match::Match) =
-    (delete!(node.by_assertion, only(match.assertions).seq); nothing)
+# A match node has at most one match for each assertion. It also removes the match from the
+# right memory of each join node it feeds, before any of them is passed the removal, so that
+# none can join with it again meanwhile.
+function unindex_match!(node::MatchNode, match::Match)
+    delete!(node.by_assertion, only(match.assertions).seq)
+    for successor in node.successors
+        forget!(successor.memory.right, successor.memory, match)
+    end
+    return nothing
+end
 
 function unindex_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing

@@ -762,6 +762,55 @@ using Test
             @test fired == expected
         end
 
+        # A join is indexed by the variables both sides bind. Values in the same set must
+        # still be compared: 1 and 1.0 join, but true and 1, which hash alike, do not.
+        rules = RuleEngine.Ruleset(:hashed)
+        RuleEngine.@rule (pair, rules) begin
+            p(_x)
+            q(_x, _y)
+            =>
+            push!(fired, (_x, _y))
+        end
+        fired = Any[]
+        RuleEngine.@inference begin
+            RuleEngine.set_inference_strategy!(:breadth)
+            RuleEngine.activate(rules)
+            RuleEngine.start_inference(iterations=0)
+            foreach(RuleEngine.assert, [F(:q, 1.0, :a), F(:q, true, :b), F(:q, 2, :c)])
+            foreach(RuleEngine.assert, [F(:p, 1), F(:p, true), F(:p, 3)])
+            RuleEngine.assert(F(:q, 1, :d))
+            join_node = only(RuleEngine.active_inference().rule_nodes).join_node
+            @test join_node.memory.key_variables == [:_x]
+            RuleEngine.start_inference()
+        end
+        @test fired == [(1, :a), (true, :b), (1, :d)]
+
+        # When a retraction makes no(...) hold, the left match it passes on does not join
+        # with the retracted fact, as the match node that feeds both join nodes removes the
+        # fact from both before passing on the removal
+        rules = RuleEngine.Ruleset(:no_then_join)
+        RuleEngine.@rule (never, rules) begin
+            p(_x)
+            no(b(_x))
+            b(_x)
+            =>
+            push!(fired, _x)
+        end
+        fired = Any[]
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            @test length(only(values(inference.match_index[:b])).successors) == 2
+            RuleEngine.start_inference(iterations=0)
+            RuleEngine.@posit p(1)
+            b_1 = RuleEngine.@posit b(1)
+            seq = inference.next_instance_seq
+            RuleEngine.retract(b_1)
+            @test inference.next_instance_seq == seq # no instance, even for a moment
+            RuleEngine.start_inference()
+        end
+        @test isempty(fired)
+
         # Quotes and backslashes in labels are escaped
         rules = RuleEngine.Ruleset(:quotes)
         RuleEngine.@rule (quoted, rules) begin
@@ -1311,16 +1360,32 @@ using Test
             same(index, node) = (all(!isempty, values(index)) &&
                                  sort(string.(indexed(index))) == sort(string.(node.matches)))
             match_nodes = reduce(vcat, collect(values(inference.match_index)); init=[])
-            join_nodes = Set{RuleEngine.BindingJoinNode}()
+            join_nodes = Set{RuleEngine.JoinNode}()
             pending = Any[inference.initial_join]
             while !isempty(pending)
                 node = pop!(pending)
-                node isa RuleEngine.BindingJoinNode && node !== inference.initial_join &&
+                node isa RuleEngine.JoinNode && node !== inference.initial_join &&
                     push!(join_nodes, node)
                 append!(pending, node.successors)
             end
+            binding_nodes = filter(node -> node isa RuleEngine.BindingJoinNode, join_nodes)
             all(node -> Set(values(node.by_assertion)) == Set(node.matches), match_nodes) &&
-                all(node -> same(node.by_right, node) && same(node.by_left, node), join_nodes)
+                all(node -> same(node.by_right, node) && same(node.by_left, node),
+                    binding_nodes) &&
+                all(node -> memory_consistent(node.memory.left, node.memory, node.left) &&
+                            memory_consistent(node.memory.right, node.memory, node.right),
+                    join_nodes)
+        end
+
+        # Return whether one side of a join memory holds exactly the input node's matches,
+        # each under its key, and in the input node's order
+        function memory_consistent(side, memory, input)
+            order = Dict(m => i for (i, m) in enumerate(input.matches))
+            all(side) do (key, bucket)
+                !isempty(bucket) &&
+                    all(m -> isequal(RuleEngine.join_key(memory, m), key), bucket) &&
+                    issorted([get(order, m, 0) for m in bucket])
+            end && Set(m for bucket in values(side) for m in bucket) == Set(input.matches)
         end
 
         results = [trial(seed) for seed in 1:500]

@@ -49,6 +49,20 @@ nodes that facts flow through:
 Join nodes without join constraints are shared between rules whose preconditions start
 the same way.
 
+Each join node keeps its own copy of its inputs, a [`RuleEngine.JoinMemory`](@ref), with
+the left matches and the right matches each indexed by the values of the variables both
+sides bind. A new match is only compared with the matches on the other side that have the
+same values, rather than with all of them, so a join on a shared variable takes time in
+proportion to the matches it finds. The comparison still checks the values, as `true` and
+`1` have the same index but do not join. With no shared variables, every match is
+compared, as before. An existential join node uses the index for `no`, but `all` must look
+at every left match, as each change to its match node changes the number it compares with.
+
+A match node adds a match to the memories of all the join nodes it feeds before passing it
+to any of them, and removes one from all of them first too. A rule can use one match node
+twice, as in `no(b(_x))` followed by `b(_x)`, and a join node may then be passed a left
+match while the match node is still passing on its own change.
+
 ## Asserting and retracting
 
 Asserting a fact creates an [`Assertion`](@ref) with the next sequence number, and passes
