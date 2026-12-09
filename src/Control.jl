@@ -326,6 +326,62 @@ macro replace(assertion, clause)
     end
 end
 
+"""
+    @modify assertion name=value...
+
+Replace the assertion, whose fact must have fields, with a copy of its fact in which the
+given fields have the given values, and return the new assertion. A field the fact does not
+have is added. The values are written as for [`@posit`](@ref), so `_` or `nothing` sets a
+field to `nothing`, and `\$(expr)` inserts the value of `expr`.
+
+The fields can be separated by spaces or commas, as in `@modify _p age=43 city="York"` or
+`@modify(_p, age=\$(_a + 1))`.
+
+Like [`@replace`](@ref), this retracts the assertion and asserts a new fact, so rules that
+match the new fact can run again. If the new fact is already asserted, the existing
+assertion is returned.
+"""
+macro modify(assertion, fields...)
+    # @modify(_p; age=1) puts the fields first, as keyword arguments
+    if !isempty(fields) || Meta.isexpr(assertion, :parameters)
+        args = Any[assertion, fields...]
+        i = findfirst(arg -> Meta.isexpr(arg, :parameters), args)
+        if !isnothing(i)
+            parameters = popat!(args, i)
+            append!(args, parameters.args)
+        end
+        assertion, fields = args[1], args[2:end]
+    end
+    isempty(fields) &&
+        throw(ArgumentError("Expected fields to modify, such as @modify _p age=43"))
+    for field in fields
+        Meta.isexpr(field, (:(=), :kw)) && isa(field.args[1], Symbol) ||
+            throw(ArgumentError("Expected a field such as age=43, given $field"))
+    end
+    names = Symbol[field.args[1] for field in fields]
+    allunique(names) ||
+        throw(ArgumentError("Each field can only be given once, given $(join(fields, ' '))"))
+    kws = Any[Expr(:kw, field.args[1], posit_value(field.args[2])) for field in fields]
+    return :(modify($(esc(assertion)); $(kws...)))
+end
+
+"""
+    modify(assertion::Assertion; fields...)::Assertion
+
+Retract `assertion` and assert a copy of its fact with `fields` changed or added, as
+[`@modify`](@ref) does. Throws an `ArgumentError`, and leaves the assertion in working
+memory, if its fact has positional arguments or the new fact is not well formed.
+"""
+function modify(assertion::Assertion; fields...)::Assertion
+    fact = assertion.fact
+    fact.arguments isa NamedTuple ||
+        throw(ArgumentError("Only a fact with fields can be modified, given $fact"))
+    new_fact = Fact(fact.predicate, merge(fact.arguments, values(fields)))
+    isfact(new_fact) || throw(ArgumentError("not a well-formed fact: $new_fact"))
+    retract(assertion)
+    return assert(new_fact)
+end
+
 # ------------------------------------------------------------------------------
 #
 # Rule Network

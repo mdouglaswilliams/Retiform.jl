@@ -1425,6 +1425,77 @@ using Test
             RuleEngine.activate(rules)
             @test length(inference.match_index[:person]) == 1
         end
+
+        # A rule can modify the fact it matched, which matches it again.
+        rules = RuleEngine.Ruleset(:modify)
+        RuleEngine.@rule (birthday, rules) begin
+            _p = person(name=_n, age=_a < 3)
+            =>
+            RuleEngine.@modify _p age=$(_a + 1)
+        end
+        RuleEngine.@facts (initial, rules) begin
+            person(name=bob, age=0, city="Leeds")
+        end
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            RuleEngine.start_inference()
+            @test facts(inference) == Set([person(name=:bob, age=3, city="Leeds")])
+            @test inference.cycle == 3
+        end
+
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            bob = RuleEngine.@posit person(name=bob, age=42, city="Leeds")
+
+            # Fields can be separated by spaces, by commas, or follow a semicolon, and
+            # are changed or added. Their values are written as for @posit.
+            city = "York"
+            bob = RuleEngine.@modify bob age=43 city=$city
+            @test bob.fact == person(name=:bob, age=43, city="York")
+            bob = RuleEngine.@modify(bob, job=cook, city=_)
+            @test bob.fact == person(name=:bob, age=43, city=nothing, job=:cook)
+            _a = 50
+            bob = RuleEngine.@modify(bob; age=_a, spouse=nothing)
+            @test bob.fact == person(name=:bob, age=50, city=nothing, job=:cook,
+                                     spouse=nothing)
+            @test facts(inference) == Set([bob.fact])
+
+            # Modifying a fact into one that is already asserted returns that assertion.
+            al = RuleEngine.@posit person(name=al, age=17)
+            @test RuleEngine.@modify(bob, name=al, age=17, city=_, job=_, spouse=_).fact ==
+                  person(name=:al, age=17, city=nothing, job=nothing, spouse=nothing)
+            sue = RuleEngine.@posit person(name=sue, age=17)
+            @test RuleEngine.@modify(sue, name=al) === al
+            @test facts(inference) == Set([al.fact, person(name=:al, age=17, city=nothing,
+                                                           job=nothing, spouse=nothing)])
+
+            # A fact with positional arguments can't be modified, nor can a field be given
+            # a value that is not allowed, and the assertion is left in working memory.
+            parent = RuleEngine.@posit parent(bob, al)
+            @test_throws ArgumentError RuleEngine.@modify parent age=1
+            @test_throws ArgumentError RuleEngine.modify(al; _x=1)
+            @test_throws ArgumentError RuleEngine.modify(al; age=[1])
+            @test parent in values(inference.working_memory)
+            @test al in values(inference.working_memory)
+        end
+
+        # Malformed fields are errors when the macro is expanded.
+        function expansion_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+        end
+        for expr in (:(RuleEngine.@modify _p), :(RuleEngine.@modify _p 43),
+                     :(RuleEngine.@modify _p age), :(RuleEngine.@modify(_p, age=1, age=2)),
+                     :(RuleEngine.@modify _p f(x)=1), :(RuleEngine.@modify(_p; age)))
+            @test expansion_error(expr) isa ArgumentError
+        end
     end
 
     @testset "Fizz Buzz example" begin

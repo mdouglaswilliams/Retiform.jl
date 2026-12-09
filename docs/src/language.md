@@ -163,11 +163,12 @@ can use all the variables bound by the rule's preconditions, and these calls:
 | [`@posit p(...)`](@ref @posit) | Assert a fact, and return its [`Assertion`](@ref). |
 | [`retract(_v)`](@ref retract) | Retract the fact bound to `_v`. |
 | [`@replace(_v, p(...))`](@ref @replace) | Retract the fact bound to `_v` and assert another. |
+| [`@modify _v name=value...`](@ref @modify) | Retract the fact with fields bound to `_v` and assert a copy with those fields changed or added. |
 | [`succeed()`](@ref succeed) | Stop the inference, which returns `true`. |
 | [`fail()`](@ref fail) | Stop the inference, which returns `false`. |
 | [`stop_simulation()`](@ref stop_simulation) | Stop the inference, which returns `nothing`. |
 
-In `@posit` and `@replace`, the arguments of the fact are:
+In `@posit`, `@replace`, and `@modify`, the arguments of the fact are:
 
 | Argument | Becomes |
 |----------|---------|
@@ -177,7 +178,8 @@ In `@posit` and `@replace`, the arguments of the fact are:
 | `$(<expression>)` | the value of the expression |
 | anything else, such as `3` or `"text"` | its value |
 
-The values of fields are the same, as in `@posit person(name=_n, age=$(_a + 1))`.
+The values of fields are the same, as in `@posit person(name=_n, age=$(_a + 1))` or
+`@modify _p age=$(_a + 1) city="York"`.
 
 An action can read the fields of a fact bound to a variable, without binding a variable to
 each one: `_v[:age]` is the value of its `age` field, `haskey(_v, :city)` tells whether it

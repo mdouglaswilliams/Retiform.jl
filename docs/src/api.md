@@ -33,6 +33,7 @@ graph_network
 ```@docs
 @posit
 @replace
+@modify
 retract
 succeed
 fail
