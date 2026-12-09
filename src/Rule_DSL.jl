@@ -97,6 +97,7 @@ abstract type AbstractRule end
 - `name::Union{Symbol, Nothing}`: the name of the ruleset or nothing
 - `rules::Vector{Rule}`: the list of rules in the ruleset
 - `facts::Vector{Fact}`: the list of initial facts in the ruleset
+- `templates::Dict{Symbol, Template}`: the templates of the ruleset, by predicate
 
 # Notes
 - We now allow unnamed rulesets when name is nothing. We need to make sure this
@@ -106,6 +107,7 @@ struct Ruleset
     name::Union{Symbol, Nothing}
     rules::Vector{AbstractRule}
     facts::Vector{Fact}
+    templates::Dict{Symbol, Template}
 end
 
 """
@@ -113,14 +115,15 @@ end
 
 Return a new unnamed Ruleset that is initially empty.
 """
-Ruleset() = Ruleset(nothing, Vector{AbstractRule}[], Vector{Fact}[])
+Ruleset() = Ruleset(nothing)
 
 """
     Ruleset(name::Symbol)
 
 Return a new Ruleset with the given `name` that is initially empty.
 """
-Ruleset(name::Symbol) = Ruleset(name, Vector{AbstractRule}[], Vector{Fact}[])
+Ruleset(name::Union{Symbol, Nothing}) =
+    Ruleset(name, AbstractRule[], Fact[], Dict{Symbol, Template}())
 
 # We may want to move this
 
@@ -684,5 +687,78 @@ macro facts(spec, body)
         addFacts!($(esc(ruleset)),
                   $name,
                   $facts)
+    end
+end
+
+"""
+    addTemplate!(ruleset::Ruleset, template::Template)
+
+Add `template` to the ruleset, replacing any template it has for the same predicate.
+"""
+function addTemplate!(ruleset::Ruleset, template::Template)
+    ruleset.templates[template.predicate] = template
+    return nothing
+end
+
+"""
+    @template <ruleset> <predicate>(<field>, <field>=<default>...)
+
+Declare the fields of the facts with a predicate, as in
+`@template rules person(name, age, city=nothing)`. A field with a default can be left out
+of a fact, and is given the default. The ruleset is evaluated, but the fields and defaults
+are not: defaults are constants written as in [`@facts`](@ref), where `_` or `nothing`
+stands for `nothing`.
+
+When the ruleset is activated, its template applies to every fact with the predicate that
+is asserted from then on, including the ruleset's initial facts. Such a fact must have
+fields, all of which are in the template, and a value for each field without a default.
+`activate` throws an `ArgumentError` before it changes anything if:
+
+- a rule of the ruleset, or a rule already active, has a pattern with the predicate that
+  has positional arguments, or a field the template does not have;
+- an initial fact of the ruleset, or a fact already in working memory, with the predicate
+  does not fit the template, as an asserted fact must;
+- another ruleset already activated has a different template for the predicate.
+
+A second `@template` for the same predicate in a ruleset replaces the first.
+"""
+macro template(ruleset, clause)
+    isa(clause, Expr) && clause.head === :call && isa(clause.args[1], Symbol) &&
+        Base.isidentifier(clause.args[1]) && isfieldname(clause.args[1]) ||
+        throw(ArgumentError("Expected a template such as person(name, age=0), " *
+                            "given $clause"))
+    predicate = clause.args[1]
+    args = clause.args[2:end]
+    # Fields after a semicolon are in a :parameters expression, which comes first
+    if !isempty(args) && Meta.isexpr(args[1], :parameters)
+        args = vcat(args[2:end], args[1].args)
+    end
+    isempty(args) && throw(ArgumentError("A template must have fields, given $clause"))
+    fields = Symbol[]
+    default_names = Symbol[]
+    default_values = Any[]
+    for arg in args
+        if isa(arg, Symbol)
+            push!(fields, arg)
+        elseif Meta.isexpr(arg, (:kw, :(=))) && isa(arg.args[1], Symbol)
+            value = arg.args[2]
+            push!(fields, arg.args[1])
+            push!(default_names, arg.args[1])
+            push!(default_values, iswildcard(value) || value === :nothing ? nothing : value)
+        else
+            throw(ArgumentError("Expected a field such as age or age=0, given $arg " *
+                                "in $clause"))
+        end
+    end
+    all(isfieldname, fields) ||
+        throw(ArgumentError("A field name cannot be a wildcard or variable, given $clause"))
+    allunique(fields) ||
+        throw(ArgumentError("Each field can only be given once, given $clause"))
+    defaults = NamedTuple{Tuple(default_names)}(Tuple(default_values))
+    isempty(defaults) || isfact(Fact(predicate, defaults)) ||
+        throw(ArgumentError("A default must be a constant, given $clause"))
+    template = Template(predicate, fields, defaults)
+    quote
+        addTemplate!($(esc(ruleset)), $template)
     end
 end

@@ -12,6 +12,7 @@ RuleEngine
 Ruleset
 @rule
 @facts
+@template
 ```
 
 ## Running an inference

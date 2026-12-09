@@ -53,7 +53,7 @@ using OrderedCollections: OrderedDict, OrderedSet
 export iswildcard, isdunderwildcard, isvariable
 export Factoid, Fact, Pattern, isfact, ispattern
 export Assertion
-export Ruleset, @rule, @facts
+export Ruleset, @rule, @facts, @template
 export Inference, @inference, current_inference, active_inference
 export set_inference_strategy!, wm
 export @posit, @replace, @modify, retract, activate, start_inference, graph_network
@@ -62,6 +62,7 @@ export greet, stop_simulation, succeed, fail, ConstraintError
 include("Variable.jl")
 include("Factoid.jl")
 include("Assertion.jl")
+include("Template.jl")
 include("Bindings.jl")
 include("Counts.jl")
 include("Unify.jl")

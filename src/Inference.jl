@@ -86,6 +86,8 @@ network, and its agenda of rule instances.
 - `agenda_log::Union{Nothing, Vector{AgendaChange}}`: the changes made to the agenda while
   a fact is asserted, so they can be undone if the assertion fails, or nothing when they
   are not being logged (nothing)
+- `templates::Dict{Symbol, Template}`: the templates of the activated rulesets, by
+  predicate, which are applied to asserted facts. See [`Template`](@ref RuleEngine.Template).
 
 You should generally use the [`@inference`](@ref) macro to create a new inference.
 """
@@ -107,6 +109,7 @@ mutable struct Inference
     next_instance_seq::Int64
     constraint_error::Union{Nothing, Tuple{Any, Any}}
     agenda_log::Union{Nothing, Vector{AgendaChange}}
+    const templates::Dict{Symbol, Template}
     Inference() = new(false,
                       1,
                       OrderedDict{Int64, Assertion}(),
@@ -129,7 +132,8 @@ mutable struct Inference
                       0,
                       1,
                       nothing,
-                      nothing)
+                      nothing,
+                      Dict{Symbol, Template}())
 end
 
 """

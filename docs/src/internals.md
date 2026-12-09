@@ -11,6 +11,7 @@ the names documented here are exported, and they may change at any time.
 | `Variable.jl` | Recognizing variables and wildcards |
 | `Factoid.jl` | The `Fact` and `Pattern` types, their equality, hashing, and display |
 | `Assertion.jl` | An `Assertion`: a fact in working memory with its sequence number |
+| `Template.jl` | A `Template`: the fields and defaults of the facts with a predicate, and the checks of facts and patterns against it |
 | `Bindings.jl` | Variable bindings, and the `Match` type that pairs them with assertions |
 | `Counts.jl` | The match counts kept by existential join nodes |
 | `Unify.jl` | Matching a pattern against a fact |

@@ -1498,6 +1498,190 @@ using Test
         end
     end
 
+    @testset "Templates" begin
+        facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
+        person(; fields...) = Fact(:person, values(fields))
+        Template = RuleEngine.Template
+        function expansion_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+        end
+
+        # Templates keep the order of their fields for display, but not for equality.
+        t = Template(:person, (:name, :age, :city), (city=nothing,))
+        @test string(t) == "person(name, age, city=nothing)"
+        @test t == Template(:person, (:city, :name, :age), (city=nothing,))
+        @test hash(t) == hash(Template(:person, (:city, :name, :age), (city=nothing,)))
+        @test t != Template(:person, (:name, :age, :city), (city="Leeds",))
+        @test t != Template(:person, (:name, :age, :city), NamedTuple())
+        @test t != Template(:person, (:name, :age), NamedTuple())
+        @test t != Template(:people, (:name, :age, :city), (city=nothing,))
+        @test Template(:p, (:a,), (a=true,)) != Template(:p, (:a,), (a=1,))
+        @test_throws ArgumentError Template(:p, (:a, :a), NamedTuple())
+        @test_throws ArgumentError Template(:p, (:a,), (b=1,))
+
+        # Applying a template fills in defaults, and rejects facts that don't fit it.
+        apply(fact) = RuleEngine.apply_template(t, fact)
+        @test apply(person(name=:bob, age=42)) == person(name=:bob, age=42, city=nothing)
+        @test apply(person(name=:bob, age=42, city="Leeds")) ==
+              person(name=:bob, age=42, city="Leeds")
+        @test apply(person(age=42, name=:bob, city=1)) === person(age=42, name=:bob, city=1)
+        @test_throws ArgumentError apply(person(name=:bob))
+        @test_throws ArgumentError apply(person(name=:bob, age=42, job=:cook))
+        @test_throws ArgumentError apply(Fact(:person, (:bob, 42)))
+        @test_throws ArgumentError apply(Fact(:person, ()))
+        all_defaults = Template(:config, (:debug, :level), (debug=false, level=1))
+        @test RuleEngine.apply_template(all_defaults, Fact(:config, ())) ==
+              Fact(:config, (debug=false, level=1))
+
+        # @template parses fields and defaults, which are constants as in @facts.
+        rules = RuleEngine.Ruleset(:templates)
+        RuleEngine.@template rules person(name, age=0, city=_, spouse=nothing, job=cook,
+                                          alive=true, height=-1.5, note="none")
+        template = rules.templates[:person]
+        @test template.fields == (:name, :age, :city, :spouse, :job, :alive, :height, :note)
+        @test template.defaults == (age=0, alive=true, city=nothing, height=-1.5, job=:cook,
+                                    note="none", spouse=nothing)
+        RuleEngine.@template rules person(; name, age=0)
+        @test rules.templates[:person] == Template(:person, (:name, :age), (age=0,))
+        @test length(rules.templates) == 1
+        for clause in (:person, :(person()), :(person(;)), :(person(1)), :(person(name, name)),
+                       :(person(_x)), :(person(_)), :(person(name, age=_x)),
+                       :(person(name, age=1 + 1)), :(person(name, age=:bob)),
+                       :(_x(name)), :(person(name, f(x)=1)), :(person(name, age=[1])))
+            @test expansion_error(:(RuleEngine.@template rules $clause)) isa ArgumentError
+        end
+
+        # Activating a ruleset checks its templates against its rules, its initial facts,
+        # working memory, and other rulesets, and changes nothing if they don't fit.
+        function activate_error(setup, rules)
+            RuleEngine.@inference begin
+                inference = RuleEngine.active_inference()
+                setup(inference)
+                n_facts = length(inference.working_memory)
+                n_rules = length(inference.rule_nodes)
+                templates = copy(inference.templates)
+                error = try
+                    RuleEngine.activate(rules)
+                    nothing
+                catch e
+                    e
+                end
+                if !isnothing(error)
+                    @test length(inference.working_memory) == n_facts
+                    @test length(inference.rule_nodes) == n_rules
+                    @test inference.templates == templates
+                end
+                error
+            end
+        end
+        none(_) = nothing
+        template_rules() = let rules = RuleEngine.Ruleset()
+            RuleEngine.@template rules person(name, age, city=nothing)
+            rules
+        end
+
+        rules = template_rules()
+        RuleEngine.@rule (typo, rules) begin
+            person(nmae=_n)
+            =>
+            nothing
+        end
+        @test occursin("typo", activate_error(none, rules).msg)
+
+        rules = template_rules()
+        RuleEngine.@rule (positional, rules) begin
+            person(_n, _a)
+            =>
+            nothing
+        end
+        @test activate_error(none, rules) isa ArgumentError
+
+        rules = template_rules()
+        RuleEngine.@facts (initial, rules) begin
+            person(name=bob)
+        end
+        @test activate_error(none, rules) isa ArgumentError
+
+        # A rule already active must fit a new template too.
+        other = RuleEngine.Ruleset()
+        RuleEngine.@rule (job, other) begin
+            person(name=_n, job=_j)
+            =>
+            nothing
+        end
+        @test activate_error(_ -> RuleEngine.activate(other), template_rules()) isa
+              ArgumentError
+
+        # Facts already in working memory must have every field of a new template.
+        @test activate_error(_ -> RuleEngine.@posit(person(name=bob, age=42)),
+                             template_rules()) isa ArgumentError
+        @test activate_error(_ -> RuleEngine.@posit(person(bob, 42)), template_rules()) isa
+              ArgumentError
+        @test activate_error(_ -> RuleEngine.@posit(person(name=bob, age=42, city=nothing)),
+                             template_rules()) === nothing
+
+        # Another ruleset's template for the predicate must be the same.
+        different = RuleEngine.Ruleset()
+        RuleEngine.@template different person(name, age)
+        @test activate_error(_ -> RuleEngine.activate(different), template_rules()) isa
+              ArgumentError
+        @test activate_error(_ -> RuleEngine.activate(template_rules()),
+                             template_rules()) === nothing
+
+        # Once activated, the template fills in defaults and checks asserted facts.
+        rules = template_rules()
+        RuleEngine.@rule (homeless, rules) begin
+            person(name=_n, city=nothing)
+            =>
+            RuleEngine.@posit homeless(_n)
+        end
+        RuleEngine.@facts (initial, rules) begin
+            person(name=bob, age=42, city="Leeds")
+            person(name=al, age=17)
+        end
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            RuleEngine.start_inference()
+            al = person(name=:al, age=17, city=nothing)
+            @test facts(inference) == Set([person(name=:bob, age=42, city="Leeds"), al,
+                                           Fact(:homeless, (:al,))])
+            # A fact is the same with or without its defaults.
+            @test RuleEngine.@posit(person(name=al, age=17)).fact == al
+            @test RuleEngine.@posit(person(name=al, age=17, city=nothing)).fact == al
+            @test length(inference.working_memory) == 3
+            @test RuleEngine.assert(:person; name=:sue, age=30).fact ==
+                  person(name=:sue, age=30, city=nothing)
+
+            sue = RuleEngine.@posit person(name=sue, age=30)
+            n_facts = length(inference.working_memory)
+            for expr in (:(RuleEngine.@posit person(name=tim)),
+                         :(RuleEngine.@posit person(name=tim, age=1, job=cook)),
+                         :(RuleEngine.@posit person(tim, 1)),
+                         :(RuleEngine.@posit person()))
+                @test_throws ArgumentError eval(expr)
+            end
+            # @modify and @replace check the new fact first, and keep the assertion.
+            @test_throws ArgumentError RuleEngine.@modify sue job=cook
+            @test_throws ArgumentError RuleEngine.@replace sue person(name=sue)
+            @test_throws ArgumentError RuleEngine.@replace sue person(name=$(:_x), age=1)
+            @test_throws ArgumentError RuleEngine.@replace sue person(name=sue, age=[1])
+            @test sue in values(inference.working_memory)
+            @test length(inference.working_memory) == n_facts
+            sue = RuleEngine.@modify sue city="York"
+            @test sue.fact == person(name=:sue, age=30, city="York")
+            sue = RuleEngine.@replace sue person(name=sue, age=31)
+            @test sue.fact == person(name=:sue, age=31, city=nothing)
+        end
+    end
+
     @testset "Fizz Buzz example" begin
         # Counting to 100
         fizzbuzz = load_example("Fizzbuzz.jl")

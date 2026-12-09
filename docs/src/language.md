@@ -88,6 +88,39 @@ is still a field.
 
 A pattern with fields never matches a fact with positional arguments, nor the reverse.
 
+## Templates
+
+Facts with fields don't have to declare them, so a misspelled field, as in
+`person(nmae=_n)`, would match nothing without any error. A template declares the fields
+of the facts with a predicate, and which have defaults:
+
+```julia
+@template <ruleset> <predicate>(<field>, <field>=<default>...)
+```
+
+For example, `@template rules person(name, age, city=nothing)`. The fields and defaults
+are not evaluated: defaults are constants written as in `@facts`, so `_` or `nothing`
+stands for `nothing`.
+
+When the ruleset is activated, its templates apply to the facts asserted from then on,
+including its initial facts:
+
+- A fact is given the defaults for the fields it leaves out, so `@posit person(name=al,
+  age=17)` asserts `person(age=17, city=nothing, name=al)`.
+- A fact with positional arguments, a field the template doesn't have, or no value for a
+  field without a default is an `ArgumentError`. `@replace` and `@modify` check the new
+  fact before they retract the old one, so an error leaves it in working memory.
+
+`activate` also checks that the templates fit what is already there. It throws an
+`ArgumentError`, and changes nothing, if:
+
+- a pattern with the predicate, in a rule of the ruleset or one already active, has
+  positional arguments or a field that isn't in the template;
+- an initial fact of the ruleset doesn't fit the template;
+- a fact already in working memory with the predicate doesn't have every field of the
+  template;
+- another activated ruleset has a different template for the predicate.
+
 ## Constraints
 
 An argument can carry a constraint, which must be true for the pattern to match:

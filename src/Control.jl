@@ -156,15 +156,18 @@ asserted, then just return the existing assertion. Otherwise, create a new
 assertion, add it to the working memory (i.e., update the indexes in the current
 inference), and propagate it to the rule network.
 
-1. If fact is already asserted:
+1. Apply the template for the fact's predicate, if there is one
+2. If fact is already asserted:
    a. Trace "=== f-<sequence>: <fact>"
    b. Return the existing assertion
-2. Create a new assertion
-3. Add assertion to indexes and propagate
+3. Create a new assertion
+4. Add assertion to indexes and propagate
 
 Usually, you will use the @posit macro, which is more convenient.
 """
 function assert(fact::Fact)::Assertion
+    # Apply the template for the fact's predicate
+    fact = templated(fact)
     # If fact is already asserted, return the existing assertion
     existing = get(active_inference().assertion_index, fact, nothing)
     if !isnothing(existing)
@@ -186,11 +189,47 @@ Assert the fact given by its predicate and either its positional arguments or it
 as in `assert(:person; name=:bob, age=42)`, but not both. This is used by the @posit macro
 for convenience.
 """
-function assert(predicate::Symbol, arguments...; fields...)::Assertion
-    isempty(fields) && return assert(Fact(predicate, arguments))
+assert(predicate::Symbol, arguments...; fields...)::Assertion =
+    assert(make_fact(predicate, arguments...; fields...))
+
+"""
+    make_fact(predicate::Symbol, arguments...; fields...)::Fact
+
+Return the fact with `predicate` and either its positional arguments or its fields, but not
+both.
+"""
+function make_fact(predicate::Symbol, arguments...; fields...)::Fact
+    isempty(fields) && return Fact(predicate, arguments)
     isempty(arguments) ||
         throw(ArgumentError("A fact cannot have both positional arguments and fields"))
-    return assert(Fact(predicate, values(fields)))
+    return Fact(predicate, values(fields))
+end
+
+"""
+    templated(fact::Fact)::Fact
+
+Return `fact` with the template for its predicate applied, if the current inference has
+one; see [`apply_template`](@ref RuleEngine.apply_template).
+"""
+function templated(fact::Fact)::Fact
+    templates = active_inference().templates
+    isempty(templates) && return fact
+    template = get(templates, fact.predicate, nothing)
+    return isnothing(template) ? fact : apply_template(template, fact)
+end
+
+"""
+    checked_fact(fact::Fact)::Fact
+
+Return `fact` with its template applied, as asserting it would, or throw an
+`ArgumentError` if it is not well formed or does not fit its template. This checks a fact
+before an assertion is retracted to replace it, so that the assertion is kept if the new
+fact can't be asserted.
+"""
+function checked_fact(fact::Fact)::Fact
+    fact = templated(fact)
+    isfact(fact) || throw(ArgumentError("not a well-formed fact: $fact"))
+    return fact
 end
 
 """
@@ -318,11 +357,16 @@ end
 Replace the assertion with the fact clause, and return the new assertion. First, remove
 the assertion, then assert the fact clause as [`@posit`](@ref) does. This does not reuse
 the assertion, which is immutable.
+
+The new fact is checked first: if it is not well formed, or does not fit the template for
+its predicate, this throws an `ArgumentError` and the assertion is kept.
 """
 macro replace(assertion, clause)
     quote
-        retract($(esc(assertion)))
-        assert($(posit_arguments(clause)...))
+        let fact = checked_fact(make_fact($(posit_arguments(clause)...)))
+            retract($(esc(assertion)))
+            assert(fact)
+        end
     end
 end
 
@@ -370,14 +414,14 @@ end
 
 Retract `assertion` and assert a copy of its fact with `fields` changed or added, as
 [`@modify`](@ref) does. Throws an `ArgumentError`, and leaves the assertion in working
-memory, if its fact has positional arguments or the new fact is not well formed.
+memory, if its fact has positional arguments, or the new fact is not well formed or does not
+fit its template.
 """
 function modify(assertion::Assertion; fields...)::Assertion
     fact = assertion.fact
     fact.arguments isa NamedTuple ||
         throw(ArgumentError("Only a fact with fields can be modified, given $fact"))
-    new_fact = Fact(fact.predicate, merge(fact.arguments, values(fields)))
-    isfact(new_fact) || throw(ArgumentError("not a well-formed fact: $new_fact"))
+    new_fact = checked_fact(Fact(fact.predicate, merge(fact.arguments, values(fields))))
     retract(assertion)
     return assert(new_fact)
 end
@@ -541,11 +585,17 @@ A rule that is already active in the inference is not activated again, so a rule
 be activated again after rules are added to it. Its initial facts are asserted each time;
 those already in working memory are unchanged.
 
+The ruleset's templates apply to the facts asserted from then on. Throw an
+`ArgumentError`, and change nothing, if they do not fit the rules, the initial facts, or
+working memory, or differ from those of a ruleset already activated; see
+[`check_templates`](@ref RuleEngine.check_templates).
+
 1. Check that there are no backward rules
-2. Activate the ruleset rules that aren't active yet, keeping the first constraint error
-3. Assert the ruleset initial facts
-4. Throw the constraint error, if there was one
-5. Return nothing
+2. Check the ruleset templates, and add them to the inference
+3. Activate the ruleset rules that aren't active yet, keeping the first constraint error
+4. Assert the ruleset initial facts
+5. Throw the constraint error, if there was one
+6. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     inference = active_inference()
@@ -555,6 +605,9 @@ function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
             throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
                                 "backward chaining is not implemented yet"))
     end
+    # Check the ruleset templates, and add them to the inference
+    check_templates(ruleset, inference)
+    merge!(inference.templates, ruleset.templates)
     # Activate the ruleset rules that aren't active yet, keeping the first constraint error
     active = Base.IdSet{Rule}(rule_node.rule for rule_node in inference.rule_nodes)
     error = nothing
@@ -573,6 +626,66 @@ function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     end
     # Throw the constraint error, if there was one
     isnothing(error) || throw(error)
+    return nothing
+end
+
+"""
+    check_templates(ruleset::Ruleset, inference::Inference)::Nothing
+
+Throw an `ArgumentError` if the templates of `ruleset`, together with those already in
+`inference`, do not fit what activating it would bring together:
+
+1. A template of the ruleset differs from the inference's template for its predicate
+2. A pattern of a rule of the ruleset, or of a rule already active, does not fit its
+   template; see [`check_pattern`](@ref RuleEngine.check_pattern)
+3. A fact in working memory does not fit a template that is new to the inference: it must
+   already have every field, as defaults can't be added to it
+4. An initial fact of the ruleset does not fit its template
+"""
+function check_templates(ruleset::Ruleset, inference::Inference)::Nothing
+    # The templates of the ruleset must agree with those of the inference
+    templates = copy(inference.templates)
+    new_templates = Dict{Symbol, Template}()
+    for (predicate, template) in ruleset.templates
+        existing = get(templates, predicate, nothing)
+        if isnothing(existing)
+            new_templates[predicate] = template
+        elseif existing != template
+            throw(ArgumentError("The template $template is different from $existing, " *
+                                "which is already active"))
+        end
+        templates[predicate] = template
+    end
+    isempty(templates) && return nothing
+    # Patterns of the ruleset's rules and of the active rules
+    rules = Iterators.flatten((ruleset.rules, (node.rule for node in inference.rule_nodes)))
+    for rule in rules, precondition in rule.preconditions
+        pattern = precondition.match_pattern
+        template = get(templates, pattern.predicate, nothing)
+        isnothing(template) && continue
+        try
+            check_pattern(template, pattern)
+        catch e
+            e isa ArgumentError || rethrow()
+            throw(ArgumentError("In rule $(rule.name): $(e.msg)"))
+        end
+    end
+    # Facts in working memory, for the templates that are new
+    if !isempty(new_templates)
+        for assertion in values(inference.working_memory)
+            template = get(new_templates, assertion.fact.predicate, nothing)
+            isnothing(template) && continue
+            apply_template(template, assertion.fact) == assertion.fact ||
+                throw(ArgumentError("The fact $(assertion.fact), already in working " *
+                                    "memory, does not have every field of the template " *
+                                    "$template"))
+        end
+    end
+    # Initial facts of the ruleset
+    for fact in ruleset.facts
+        template = get(templates, fact.predicate, nothing)
+        isnothing(template) || apply_template(template, fact)
+    end
     return nothing
 end
 
