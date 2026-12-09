@@ -14,6 +14,36 @@
     RuleEngine
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
+
+RuleEngine is a reimplementation of the [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html)
+in the Julia programming language. The PLT Scheme Inference Collection implements an
+inference engine that supports both forward-chaining (data-driven) and backward-chaining
+(goal-driven) for developing rule-based systems in PLT Scheme. The inference engine:
+
+- Provides an efficient rule-based inference engine.
+- Supports forward-chaining for data-driven inferencing.
+- Supports backward-chaining for goal-driven inferencing.
+- Makes inferences directly on Scheme data - lists, association lists, vectors, and structures.
+
+Julia was chosen because it supports metaprogramming (i.e., macros) -- which are required
+to implement Domain Specific Languages (DSLs) and diverse data structure implementations
+-- which are required for efficient implementation of the underlying rule network.
+
+The PLT Scheme Inference Collection covers a range of functionality for developing and
+executing rule-based systems:
+
+- Inference Environments (Basic)
+- Inference Control
+- Assertions
+- Rule Sets
+- Rules
+  - Data-Driven (Forward Chaining)
+  - Goal-Driven (Backward Chaining)
+- Rule Network
+- Conflict Resolution Strategy
+- Inference Environment (Hierarchical)
+  - Import
+  - Export
 """
 module RuleEngine
 
