@@ -167,6 +167,73 @@ isfact(x::Fact) = isfieldname(x.predicate) &&
                               !isvariable(item))),
                       x.arguments)
 
+# Accessors
+
+"""
+    getindex(fact::Fact, name::Symbol)
+    getindex(fact::Fact, i::Integer)
+
+Return the value of the field `name` of a fact with fields, or the `i`th argument of a fact
+with positional arguments, as in `fact[:age]` or `fact[1]`. The same works for an
+[`Assertion`](@ref), so a rule's action can read `_p[:age]` from a fact bound to `_p`.
+
+Throws a `KeyError` if the fact has no such field, a `BoundsError` if it has no such
+argument, and an `ArgumentError` for a position in a fact with fields, whose fields are
+found by name. See also [`haskey`](@ref Base.haskey(::Fact, ::Symbol)) and
+[`get`](@ref Base.get(::Fact, ::Symbol, ::Any)).
+
+# Examples
+```jldoctest
+julia> Fact(:person, (name=:bob, age=42))[:age]
+42
+
+julia> Fact(:parent, (:bob, :al))[2]
+:al
+```
+"""
+function Base.getindex(fact::Fact, name::Symbol)
+    haskey(fact, name) || throw(KeyError(name))
+    return getfield(fact.arguments, name)
+end
+
+function Base.getindex(fact::Fact, i::Integer)
+    fact.arguments isa Tuple ||
+        throw(ArgumentError("The fields of $fact are found by name, not position"))
+    return fact.arguments[i]
+end
+
+"""
+    haskey(fact::Fact, name::Symbol)
+
+Return `true` if `fact` has the field `name`, even if its value is `nothing`. A fact with
+positional arguments has no fields. The same works for an [`Assertion`](@ref).
+
+# Examples
+```jldoctest
+julia> haskey(Fact(:person, (name=:bob, spouse=nothing)), :spouse)
+true
+
+julia> haskey(Fact(:person, (name=:bob,)), :spouse)
+false
+```
+"""
+Base.haskey(fact::Fact, name::Symbol) =
+    fact.arguments isa NamedTuple && haskey(fact.arguments, name)
+
+"""
+    get(fact::Fact, name::Symbol, default)
+
+Return the value of the field `name` of `fact`, or `default` if it has no such field. The
+same works for an [`Assertion`](@ref).
+
+# Examples
+```jldoctest
+julia> get(Fact(:person, (name=:bob,)), :city, "unknown")
+"unknown"
+```
+"""
+Base.get(fact::Fact, name::Symbol, default) = haskey(fact, name) ? fact[name] : default
+
 # Patterns
 
 """

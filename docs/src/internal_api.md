@@ -11,4 +11,7 @@ Modules = [RuleEngine]
 Public = false
 Pages = ["Variable.jl", "Factoid.jl", "Assertion.jl", "Bindings.jl", "Counts.jl",
          "Unify.jl", "Rule_DSL.jl", "RuleEngine.jl"]
+Filter = t -> !(t isa Function && parentmodule(t) === Base)
 ```
+
+The methods of `getindex`, `haskey`, and `get` for facts are on the [API](api.md) page.

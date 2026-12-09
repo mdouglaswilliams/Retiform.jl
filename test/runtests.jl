@@ -150,6 +150,31 @@ using Test
         @test_throws ArgumentError RuleEngine.Assertion(1, Fact(:person, (name=:_x,)))
     end
 
+    @testset "Accessors for $(nameof(f))" for f in (identity, x -> Assertion(1, x))
+        bob = f(Fact(:person, (name=:bob, age=42, spouse=nothing)))
+        @test bob[:name] === :bob
+        @test bob[:age] === 42
+        @test bob[:spouse] === nothing
+        @test_throws KeyError(:city) bob[:city]
+        @test_throws ArgumentError bob[1]
+        @test haskey(bob, :spouse)
+        @test !haskey(bob, :city)
+        @test get(bob, :age, 0) === 42
+        @test get(bob, :spouse, 0) === nothing
+        @test get(bob, :city, "unknown") == "unknown"
+
+        parent = f(Fact(:parent, (:bob, "al", true)))
+        @test parent[1] === :bob
+        @test parent[2] == "al"
+        @test parent[3] === true
+        @test_throws BoundsError parent[4]
+        @test_throws BoundsError parent[0]
+        # A fact with positional arguments has no fields.
+        @test_throws KeyError parent[:bob]
+        @test !haskey(parent, :bob)
+        @test get(parent, :bob, 0) === 0
+    end
+
     @testset "Assertions" begin
         fact = Fact(:parent, (:bob, :al))
         assertion = Assertion(1, fact)
@@ -1326,7 +1351,7 @@ using Test
         RuleEngine.@rule (adult, rules) begin
             _p = person(name=_n, age=_a >= 18)
             =>
-            RuleEngine.@posit adult(_n, $(_p.fact.arguments.age))
+            RuleEngine.@posit adult(_n, $(_p[:age]))
         end
         RuleEngine.@rule (minor, rules) begin
             person(age=_a < 18, name=_n)

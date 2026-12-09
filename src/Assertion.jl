@@ -34,6 +34,11 @@ end
 # saves hashing the fact, which the default hash would do.
 Base.hash(x::Assertion, h::UInt) = hash(x.seq, hash(Assertion, h))
 
+# The fields and arguments of an assertion are those of its fact.
+Base.getindex(x::Assertion, key::Union{Symbol, Integer}) = x.fact[key]
+Base.haskey(x::Assertion, name::Symbol) = haskey(x.fact, name)
+Base.get(x::Assertion, name::Symbol, default) = get(x.fact, name, default)
+
 # Show the short form within other output, and include the fact when shown on its own.
 Base.show(io::IO, x::Assertion) = print(io, "f-", x.seq)
 Base.show(io::IO, ::MIME"text/plain", x::Assertion) = print(io, x, ": ", x.fact)

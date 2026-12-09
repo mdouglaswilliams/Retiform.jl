@@ -177,8 +177,12 @@ In `@posit` and `@replace`, the arguments of the fact are:
 | `$(<expression>)` | the value of the expression |
 | anything else, such as `3` or `"text"` | its value |
 
-The values of fields are the same, as in `@posit person(name=_n, age=$(_a + 1))`. An
-action can read a field of a fact bound to a variable as `_v.fact.arguments.age`.
+The values of fields are the same, as in `@posit person(name=_n, age=$(_a + 1))`.
+
+An action can read the fields of a fact bound to a variable, without binding a variable to
+each one: `_v[:age]` is the value of its `age` field, `haskey(_v, :city)` tells whether it
+has a `city` field, and `get(_v, :city, "unknown")` gives a default if not. For a fact with
+positional arguments, `_v[1]` is its first argument.
 
 Asserting a fact that is already in working memory does nothing, and returns the existing
 assertion.

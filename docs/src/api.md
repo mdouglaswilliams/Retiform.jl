@@ -49,6 +49,9 @@ Pattern
 isfact
 ispattern
 Assertion
+Base.getindex(::Fact, ::Symbol)
+Base.haskey(::Fact, ::Symbol)
+Base.get(::Fact, ::Symbol, ::Any)
 ```
 
 ## Variables and wildcards
