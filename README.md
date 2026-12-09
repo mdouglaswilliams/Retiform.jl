@@ -16,7 +16,7 @@ rules one at a time until no more can run.
 
 ## Status
 
-Version 0.3.0, in early development. The API may change.
+Version 0.4.0, in early development. The API may change.
 
 - **Works:** forward chaining. This includes rules with variables and constraints, facts
   and patterns with named fields and templates, the `no` and `all` existential patterns,
