@@ -1702,9 +1702,10 @@ using Test
         @test isnothing(RuleEngine.current_inference)
     end
 
-    @testset "Ancestors example" begin
+    # The two versions, with positional arguments and with fields, give the same output
+    @testset "Ancestors example: $file" for file in ("Ancestors.jl", "AncestorsFields.jl")
         # Run the example, entering a name on stdin
-        example = load_example("Ancestors.jl")
+        example = load_example(file)
         function run_example(name)
             mktemp() do output_path, output
                 mktemp() do input_path, input

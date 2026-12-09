@@ -1,6 +1,6 @@
 # Examples
 
-The `examples` folder has three complete programs. Run each one from the project folder,
+The `examples` folder has four complete programs. Run each one from the project folder,
 for example:
 
 ```
@@ -57,6 +57,27 @@ The program:
 using Markdown, RuleEngine
 Markdown.MD(Markdown.Code("julia",
     read(joinpath(pkgdir(RuleEngine), "examples", "Ancestors.jl"), String)))
+```
+
+## Ancestors, with named fields
+
+`examples/AncestorsFields.jl` is the same program written with [fields](language.md#Fields)
+and [templates](language.md#Templates), and prints the same output.
+
+- `@template ruleset parents(name, mother=nothing, father=nothing)` declares the fields of
+  a `parents` fact. An unknown parent is left out, as in `parents(name=loree,
+  father=jason)`, and the template gives it the value `nothing`.
+- `print_ancestors` matches `parents(name=_name)` without naming the parents, and reads
+  them in its action as `_parents[:mother]` and `_parents[:father]`.
+- A misspelled field in a pattern, such as `parents(nmae=_name)`, is an error when the
+  ruleset is activated, rather than a pattern that never matches.
+
+The program:
+
+```@eval
+using Markdown, RuleEngine
+Markdown.MD(Markdown.Code("julia",
+    read(joinpath(pkgdir(RuleEngine), "examples", "AncestorsFields.jl"), String)))
 ```
 
 ## Towers of Hanoi

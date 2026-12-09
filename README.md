@@ -96,11 +96,12 @@ and checks their output.
 
 ## Examples
 
-The [examples](examples) folder has three complete programs. Run each one from this folder:
+The [examples](examples) folder has four complete programs. Run each one from this folder:
 
 | Example | What it shows | Command |
 |---------|---------------|---------|
 | [Ancestors.jl](examples/Ancestors.jl) | Finds a person's ancestors in a family tree. It asks for a name; try `penelope`. | `julia --project=. examples/Ancestors.jl` |
+| [AncestorsFields.jl](examples/AncestorsFields.jl) | The same search with named fields, templates, and `_parents[:mother]` to read a field. | `julia --project=. examples/AncestorsFields.jl` |
 | [Towers.jl](examples/Towers.jl) | Solves the Towers of Hanoi for 6 rings in 63 moves, using goals and `no`/`all` patterns. Writes `towers.dot`. | `julia --project=. examples/Towers.jl` |
 | [Fizzbuzz.jl](examples/Fizzbuzz.jl) | Counts to 100 with a two-step rule cycle, using the `:complexity` strategy to pick FIZZBUZZ over FIZZ or BUZZ. | `julia --project=. examples/Fizzbuzz.jl` |
 
@@ -118,7 +119,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 679 tests. They cover every source file, the engine running complete rulesets,
+There are 684 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
