@@ -14,23 +14,79 @@
     Factoid
 
 Abstract supertype of fact-like objects: [`Fact`](@ref), [`Pattern`](@ref), and
-[`Pragma`](@ref). Each has a `predicate` symbol and a tuple of `arguments`.
+[`Pragma`](@ref). Each has a `predicate` symbol and its `arguments`: a tuple of positional
+arguments, or for a fact or pattern, a named tuple of fields.
 """
 abstract type Factoid end
 
-# Strings are quoted to distinguish them from symbols.
+"""
+    Arguments
+
+The type of the arguments of a [`Fact`](@ref) or [`Pattern`](@ref): a `Tuple` of positional
+arguments, or a `NamedTuple` of fields.
+"""
+const Arguments = Union{Tuple, NamedTuple}
+
+"""
+    sort_fields(arguments)
+
+Return `arguments` with any fields sorted by name, so that the order in which fields are
+written does not matter. A named tuple with no fields becomes the empty tuple, as a fact
+with no arguments is the same whether written `p()` or `p(;)`.
+"""
+sort_fields(arguments::Tuple) = arguments
+sort_fields(::NamedTuple{()}) = ()
+function sort_fields(arguments::NamedTuple{names}) where {names}
+    issorted(names) && return arguments
+    return NamedTuple{Tuple(sort!(collect(names)))}(arguments)
+end
+
+# Strings are quoted to distinguish them from symbols. Fields are shown as name=value.
+show_argument(io::IO, arg) = arg isa AbstractString ? show(io, arg) : print(io, arg)
+
 function Base.show(io::IO, x::Factoid)
     print(io, x.predicate, '(')
-    join(io, (arg isa AbstractString ? repr(arg) : arg for arg in x.arguments), ", ")
+    if x.arguments isa NamedTuple
+        for (i, (name, arg)) in enumerate(pairs(x.arguments))
+            i > 1 && print(io, ", ")
+            print(io, name, '=')
+            show_argument(io, arg)
+        end
+    else
+        for (i, arg) in enumerate(x.arguments)
+            i > 1 && print(io, ", ")
+            show_argument(io, arg)
+        end
+    end
     print(io, ')')
 end
+
+"""
+    isfieldname(name::Symbol)
+
+Return `true` if `name` can name a predicate or a field: it is not a wildcard or variable.
+"""
+isfieldname(name::Symbol) = !iswildcard(name) && !isdunderwildcard(name) && !isvariable(name)
+
+"""
+    field_names(arguments)
+
+Return the field names of `arguments`, which are none for positional arguments.
+"""
+field_names(::Tuple) = ()
+field_names(::NamedTuple{names}) where {names} = names
 
 # Facts
 
 """
     Fact(predicate::Symbol, arguments::Tuple)
+    Fact(predicate::Symbol, fields::NamedTuple)
 
-A statement about constant values, such as `parent(bob, al)`.
+A statement about constant values, either with positional arguments, such as
+`parent(bob, al)`, or with named fields, such as `person(age=42, name=bob)`.
+
+Fields are sorted by name, so the order in which they are given does not matter. A fact
+with fields is never equal to one with positional arguments.
 
 The constructor does not check its arguments; use [`isfact`](@ref) to test whether a fact
 is well formed. Facts are compared and hashed by value.
@@ -39,19 +95,29 @@ is well formed. Facts are compared and hashed by value.
 ```jldoctest
 julia> Fact(:parent, (:bob, :al))
 parent(bob, al)
+
+julia> Fact(:person, (name=:bob, age=42))
+person(age=42, name=bob)
 ```
 """
 struct Fact <: Factoid
     predicate::Symbol
-    arguments::Tuple
+    arguments::Arguments
+
+    Fact(predicate::Symbol, arguments::Arguments) = new(predicate, sort_fields(arguments))
 end
 
 """
-    samearguments(op, x::Tuple, y::Tuple)
+    samearguments(op, x, y)
 
-Return `true` if `x` and `y` have the same length and each pair of arguments is equal by
-`op`, `==` or `isequal`. Unlike in Julia, `true` and `false` are not equal to `1` and `0`.
+Return `true` if the arguments `x` and `y` have the same length, and the same field names
+if they are named tuples, and each pair of arguments is equal by `op`, `==` or `isequal`.
+Unlike in Julia, `true` and `false` are not equal to `1` and `0`. Positional arguments are
+never the same as fields.
 """
+samearguments(_, ::Arguments, ::Arguments) = false
+samearguments(op, x::NamedTuple, y::NamedTuple) =
+    keys(x) === keys(y) && samearguments(op, values(x), values(y))
 function samearguments(op, x::Tuple, y::Tuple)
     length(x) == length(y) || return false
     for (x_i, y_i) in zip(x, y)
@@ -72,9 +138,9 @@ Base.hash(x::Fact, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Fact, h))
 """
     isfact(x)
 
-Return `true` if `x` is a well-formed [`Fact`](@ref): its predicate is not a wildcard or
-variable, and every argument is a number, a string, a symbol that is not a wildcard or
-variable, or `nothing` for a field that has no value.
+Return `true` if `x` is a well-formed [`Fact`](@ref): its predicate and any field names are
+not wildcards or variables, and every argument is a number, a string, a symbol that is not
+a wildcard or variable, or `nothing` for a field that has no value.
 
 # Examples
 ```jldoctest
@@ -83,11 +149,14 @@ true
 
 julia> isfact(Fact(:parent, (:_x, :al)))
 false
+
+julia> isfact(Fact(:person, (name=:bob, age=42)))
+true
 ```
 """
 isfact(::Any) = false
-isfact(x::Fact) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
-                  !isvariable(x.predicate) &&
+isfact(x::Fact) = isfieldname(x.predicate) &&
+                  all(isfieldname, field_names(x.arguments)) &&
                   all(item->(isa(item, Bool) ||
                              isa(item, Number) ||
                              isa(item, String) ||
@@ -102,9 +171,14 @@ isfact(x::Fact) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
 
 """
     Pattern(predicate::Symbol, arguments::Tuple)
+    Pattern(predicate::Symbol, fields::NamedTuple)
 
-A fact-like template whose arguments may include wildcards and variables, such as
-`parent(_x, al)`.
+A fact-like template whose arguments may include wildcards and variables, either positional,
+such as `parent(_x, al)`, or named, such as `person(name=_n, age=_a)`.
+
+Fields are sorted by name, as for a [`Fact`](@ref). A pattern with fields will match a fact
+that has at least those fields; one with positional arguments will match a fact with
+positional arguments.
 
 The constructor does not check its arguments; use [`ispattern`](@ref) to test whether a
 pattern is well formed. Patterns are compared and hashed by value.
@@ -113,11 +187,17 @@ pattern is well formed. Patterns are compared and hashed by value.
 ```jldoctest
 julia> Pattern(:parent, (:_x, :al))
 parent(_x, al)
+
+julia> Pattern(:person, (name=:_n, age=:_a))
+person(age=_a, name=_n)
 ```
 """
 struct Pattern <: Factoid
     predicate::Symbol
-    arguments::Tuple
+    arguments::Arguments
+
+    Pattern(predicate::Symbol, arguments::Arguments) =
+        new(predicate, sort_fields(arguments))
 end
 
 # Compare patterns by value, as for facts, otherwise === is used.
@@ -130,9 +210,11 @@ Base.hash(x::Pattern, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Patter
 """
     ispattern(x)
 
-Return `true` if `x` is a well-formed [`Pattern`](@ref): its predicate is not a wildcard or
-variable, and every argument is a number, a string, a symbol, or `nothing`. Unlike in a
-fact, symbol arguments may be wildcards or variables, but `__` may only be the last argument.
+Return `true` if `x` is a well-formed [`Pattern`](@ref): its predicate and any field names
+are not wildcards or variables, and every argument is a number, a string, a symbol, or
+`nothing`. Unlike in a fact, symbol arguments may be wildcards or variables, but `__` may
+only be the last positional argument. It may not be a field, as a pattern with fields
+already matches facts with more fields.
 
 # Examples
 ```jldoctest
@@ -141,18 +223,22 @@ true
 
 julia> ispattern(Pattern(:_x, (:bob, :al)))
 false
+
+julia> ispattern(Pattern(:person, (name=:_n,)))
+true
 ```
 """
 ispattern(::Any) = false
-ispattern(x::Pattern) = !iswildcard(x.predicate) && !isdunderwildcard(x.predicate) &&
-                        !isvariable(x.predicate) &&
+ispattern(x::Pattern) = isfieldname(x.predicate) &&
+                        all(isfieldname, field_names(x.arguments)) &&
                         all(item->(isa(item, Bool) ||
                                    isa(item, Number) ||
                                    isa(item, String) ||
                                    isnothing(item) ||
                                    isa(item, Symbol)),
                             x.arguments) &&
-                        !any(isdunderwildcard, x.arguments[1:end-1])
+                        !any(isdunderwildcard, x.arguments isa NamedTuple ?
+                                               x.arguments : x.arguments[1:end-1])
 
 # Pragmas (TBD)
 

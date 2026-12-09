@@ -39,27 +39,68 @@ bound variables, or `nothing` if there is no match. `kinds` are the pattern's
 
 The wildcard `:_` matches any one argument. The wildcard `:__` matches one or more remaining
 arguments, and must come last.
+
+A pattern with fields matches a fact with fields that has every field the pattern names,
+whatever other fields the fact has, by matching the values of those fields. A pattern with
+positional arguments matches only a fact with positional arguments, and the reverse.
 """
 function unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings,
                kinds::Vector{UInt8}=argument_kinds(pattern))
     pattern.predicate === fact.predicate || return nothing
+    pattern.arguments isa NamedTuple && return unify_fields(pattern, fact, bindings, kinds)
+    # A positional pattern does not match a fact with fields
+    fact.arguments isa Tuple || return nothing
     n_pattern, n_fact = length(pattern.arguments), length(fact.arguments)
     for i in 1:n_pattern
         i <= n_fact || return nothing
-        item, kind, value = pattern.arguments[i], kinds[i], fact.arguments[i]
+        kind = kinds[i]
         if kind === DUNDER_ARGUMENT
             i == n_pattern || throw(ArgumentError("__ must come last in $pattern"))
             return bindings
-        elseif kind === WILDCARD_ARGUMENT
-            continue
-        elseif kind === VARIABLE_ARGUMENT && !haskey(bindings, item)
-            bindings = extend_unchecked(bindings, item, value)
-        else
-            expected = kind === VARIABLE_ARGUMENT ? bindings[item] : item
-            samevalue(expected, value) || return nothing
         end
+        bindings = unify_argument(pattern.arguments[i], kind, fact.arguments[i], bindings)
+        isnothing(bindings) && return nothing
     end
     return n_pattern == n_fact ? bindings : nothing
+end
+
+"""
+    unify_fields(pattern::Pattern, fact::Fact, bindings::Bindings, kinds::Vector{UInt8})
+
+Match the fields of `pattern` against those of `fact`, as [`unify`](@ref) does for a
+pattern with fields. The fields of both are sorted by name, and `kinds` are in the same
+order as the pattern's fields.
+"""
+function unify_fields(pattern::Pattern, fact::Fact, bindings::Bindings,
+                      kinds::Vector{UInt8})
+    # A pattern with fields does not match a fact with positional arguments
+    fields = fact.arguments
+    fields isa NamedTuple || return nothing
+    for (i, (name, item)) in enumerate(pairs(pattern.arguments))
+        haskey(fields, name) || return nothing
+        kind = kinds[i]
+        kind === DUNDER_ARGUMENT &&
+            throw(ArgumentError("__ cannot be the value of a field, given $pattern"))
+        bindings = unify_argument(item, kind, getfield(fields, name), bindings)
+        isnothing(bindings) && return nothing
+    end
+    return bindings
+end
+
+"""
+    unify_argument(item, kind::UInt8, value, bindings::Bindings)
+
+Match one pattern argument or field `item`, of the given kind, against `value`. Return the
+bindings, extended if `item` is a variable bound for the first time, or `nothing` if there
+is no match. The wildcard `:__` is handled by the caller.
+"""
+@inline function unify_argument(item, kind::UInt8, value, bindings::Bindings)
+    kind === WILDCARD_ARGUMENT && return bindings
+    if kind === VARIABLE_ARGUMENT && !haskey(bindings, item)
+        return extend_unchecked(bindings, item, value)
+    end
+    expected = kind === VARIABLE_ARGUMENT ? bindings[item] : item
+    return samevalue(expected, value) ? bindings : nothing
 end
 
 """

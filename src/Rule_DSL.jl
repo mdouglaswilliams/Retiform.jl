@@ -403,16 +403,54 @@ function parse_argument(arg)
 end
 
 """
-Return the full pattern for `expr`, whose arguments may include constraints. The name
-`nothing` becomes the value `nothing`.
+    split_fields(expr)
+
+Return the field names and the argument expressions of the call `expr`, such as
+`p(a, b)` or `person(name=bob, age=42)`. The names are `nothing` if the arguments are
+positional. Fields may also follow a semicolon, as in `person(; name=bob)`, but arguments
+cannot be both positional and fields, and each field can only be given once.
+"""
+function split_fields(expr::Expr)
+    args = expr.args[2:end]
+    # Fields after a semicolon are in a :parameters expression, which comes first. It
+    # can only hold fields: p(; age) would otherwise become p(age).
+    parameters = !isempty(args) && Meta.isexpr(args[1], :parameters)
+    if parameters
+        args = vcat(args[2:end], args[1].args)
+    end
+    parameters || any(arg -> Meta.isexpr(arg, :kw), args) || return (nothing, args)
+    all(arg -> Meta.isexpr(arg, :kw) && isa(arg.args[1], Symbol), args) ||
+        throw(ArgumentError("Expected positional arguments or fields such as " *
+                            "name=value, but not both, given $expr"))
+    names = Symbol[arg.args[1] for arg in args]
+    allunique(names) ||
+        throw(ArgumentError("Each field can only be given once, given $expr"))
+    return (names, Any[arg.args[2] for arg in args])
+end
+
+"""
+    parse_pattern(expr)
+
+Return the full pattern for `expr`, whose arguments or fields may include constraints. The
+name `nothing` becomes the value `nothing`.
 """
 function parse_pattern(expr)
     isa(expr, Expr) && expr.head === :call &&
         isa(expr.args[1], Symbol) && Base.isidentifier(expr.args[1]) ||
         throw(ArgumentError("Expected a pattern, given $expr"))
+    names, args = split_fields(expr)
     return Pattern(expr.args[1],
-                   Tuple(arg === :nothing ? nothing : arg for arg in expr.args[2:end]))
+                   make_arguments(names, (arg === :nothing ? nothing : arg for arg in args)))
 end
+
+"""
+    make_arguments(names, values)
+
+Return `values` as positional arguments if `names` is `nothing`, or else as fields with
+those names.
+"""
+make_arguments(::Nothing, values) = Tuple(values)
+make_arguments(names, values) = NamedTuple{Tuple(names)}(Tuple(values))
 
 "Return the symbol and value expression for a pragma, `<symbol> = <value>`."
 function parse_pragma(expr)
@@ -457,9 +495,18 @@ function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
         isvariable(match_argument) && union!(match_variables, [match_argument])
         isnothing(constraint) || push!(constraints, constraint)
     end
-    match_pattern = Pattern(pattern.predicate, Tuple(match_arguments))
-    any(isdunderwildcard, match_arguments[1:end-1]) &&
-        throw(ArgumentError("__ must be the last argument of a pattern, given $expr"))
+    names = pattern.arguments isa NamedTuple ? keys(pattern.arguments) : nothing
+    match_pattern = Pattern(pattern.predicate, make_arguments(names, match_arguments))
+    if isnothing(names)
+        any(isdunderwildcard, match_arguments[1:end-1]) &&
+            throw(ArgumentError("__ must be the last argument of a pattern, given $expr"))
+    else
+        any(isdunderwildcard, match_arguments) &&
+            throw(ArgumentError("__ cannot be the value of a field, given $expr"))
+        all(isfieldname, names) ||
+            throw(ArgumentError("A field name cannot be a wildcard or variable, " *
+                                "given $expr"))
+    end
     ispattern(match_pattern) || throw(ArgumentError("Malformed pattern $expr"))
 
     # The variables of an existential pattern are only visible to its own constraints
@@ -610,7 +657,8 @@ Specify a list of initial facts that are asserted when the ruleset is activated.
 - <name>: the name of the set of facts, which is currently unused
   (not evaluated)
 - <ruleset>: the ruleset to which to add the rule (evaluated)
-- <fact>...: the initial facts (not evaluated)
+- <fact>...: the initial facts (not evaluated), each with either positional arguments,
+  such as `parent(bob, al)`, or fields, such as `person(name=bob, age=42)`
 
 # Notes
 - A wildcard (_) or `nothing` in a fact is replaced with nothing and is used to
@@ -625,6 +673,7 @@ macro facts(spec, body)
         # Ignore LineNumberNode instances in clauses
         isa(clause, LineNumberNode) && continue
         pattern = parse_pattern(clause)
+        # map keeps the field names of a named tuple
         fact = Fact(pattern.predicate,
                     map(arg -> iswildcard(arg) ? nothing : arg, pattern.arguments))
         isfact(fact) || throw(ArgumentError("Malformed fact $clause"))

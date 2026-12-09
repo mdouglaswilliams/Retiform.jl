@@ -23,6 +23,24 @@ ring(3, left)
 Two facts are equal if their predicates and arguments are equal. Numbers compare by value,
 so `p(1)` and `p(1.0)` are the same fact, but `true` and `1` are different.
 
+### Fields
+
+Instead of positional arguments, a fact can have named fields, such as
+`person(name=bob, age=42)`. Its fields are kept as a named tuple, sorted by name, so the
+order in which they are written does not matter:
+
+```jldoctest
+julia> Fact(:person, (name=:bob, age=42))
+person(age=42, name=bob)
+
+julia> Fact(:person, (name=:bob, age=42)) == Fact(:person, (age=42, name=:bob))
+true
+```
+
+Fields can also follow a semicolon, as in `person(; name=bob)`. A fact has either
+positional arguments or fields, never both, and a fact with fields is never equal to one
+with positional arguments. Field names can't be `_`, `__`, or variables.
+
 ### Initial facts
 
 `@facts` adds facts to a ruleset, to be asserted when it is activated:
@@ -55,6 +73,20 @@ value.
 A pattern only matches a fact with the same predicate and the same number of arguments,
 unless it ends with `__`. `__` can only be the last argument: `@rule` throws an
 `ArgumentError` for a pattern such as `p(__, 1)`.
+
+### Fields
+
+A pattern with fields, such as `person(name=_n, age=_a)`, matches a fact with fields that
+has every field the pattern names, in any order. The fact may have other fields, which are
+ignored, so there is no need for `__`. Each field's value is matched as an argument would
+be, and can have a constraint, as in `person(name=_n, age=_a >= 18)`.
+
+A field that the pattern names must be in the fact, even if its value in the pattern is
+`_`. So `person(name=_n, city=_)` matches only people with a `city` field, and
+`no(person(name=_n, city=_))` tests that there isn't one. A field whose value is `nothing`
+is still a field.
+
+A pattern with fields never matches a fact with positional arguments, nor the reverse.
 
 ## Constraints
 
@@ -144,6 +176,9 @@ In `@posit` and `@replace`, the arguments of the fact are:
 | a plain name such as `left` | the symbol `:left` |
 | `$(<expression>)` | the value of the expression |
 | anything else, such as `3` or `"text"` | its value |
+
+The values of fields are the same, as in `@posit person(name=_n, age=$(_a + 1))`. An
+action can read a field of a fact bound to a variable as `_v.fact.arguments.age`.
 
 Asserting a fact that is already in working memory does nothing, and returns the existing
 assertion.

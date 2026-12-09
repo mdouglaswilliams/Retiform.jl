@@ -180,12 +180,17 @@ end
 
 """
     assert(predicate::Symbol, arguments...)::Assertion
+    assert(predicate::Symbol; fields...)::Assertion
 
-Assert the fact given by its predicate and arguments. This is used by the
-@posit macro for convenience.
+Assert the fact given by its predicate and either its positional arguments or its fields,
+as in `assert(:person; name=:bob, age=42)`, but not both. This is used by the @posit macro
+for convenience.
 """
-function assert(predicate::Symbol, arguments...)::Assertion
-    assert(Fact(predicate, Tuple(arguments)))
+function assert(predicate::Symbol, arguments...; fields...)::Assertion
+    isempty(fields) && return assert(Fact(predicate, arguments))
+    isempty(arguments) ||
+        throw(ArgumentError("A fact cannot have both positional arguments and fields"))
+    return assert(Fact(predicate, values(fields)))
 end
 
 """
@@ -195,7 +200,10 @@ Assert a fact in the current working memory and return its assertion. Symbols ar
 not evaluated unless they are variables or interpolated with a dollar sign, as in
 `\$(expr)`.
 
-# Clause arguments
+The clause has either positional arguments, as in `@posit parent(bob, al)`, or fields, as
+in `@posit person(name=bob, age=\$(n + 1))`, but not both.
+
+# Clause arguments and field values
 - wildcard or `nothing`: insert nothing
 - variable: use its (escaped) value
 - symbol: quote it
@@ -221,23 +229,28 @@ described for [`@posit`](@ref).
 function posit_arguments(clause)
     isa(clause, Expr) && clause.head === :call && isa(clause.args[1], Symbol) ||
         throw(ArgumentError("Expected a fact such as p(1), given $clause"))
-    args = Any[QuoteNode(clause.args[1])]
-    for arg in clause.args[2:end]
-        if isa(arg, Symbol) # Symbols - including wildcards and variables
-            if iswildcard(arg) || arg === :nothing # wildcard or nothing - insert nothing
-                push!(args, nothing)
-            elseif isvariable(arg) # variable - use its (escaped) value
-                push!(args, esc(arg))
-            else # otherwise quote it
-                push!(args, QuoteNode(arg))
-            end
-        elseif isa(arg, Expr) && arg.head == :$ # interpolation
-            push!(args, esc(arg.args[1]))
-        else
-            push!(args, esc(arg))
+    names, values = split_fields(clause)
+    args = Any[posit_value(value) for value in values]
+    # Fields become keyword arguments of assert
+    isnothing(names) || (args = Any[Expr(:kw, name, arg) for (name, arg) in zip(names, args)])
+    return Any[QuoteNode(clause.args[1]), args...]
+end
+
+"Return the expression for one argument or field value of a fact clause in @posit."
+function posit_value(arg)
+    if isa(arg, Symbol) # Symbols - including wildcards and variables
+        if iswildcard(arg) || arg === :nothing # wildcard or nothing - insert nothing
+            return nothing
+        elseif isvariable(arg) # variable - use its (escaped) value
+            return esc(arg)
+        else # otherwise quote it
+            return QuoteNode(arg)
         end
+    elseif isa(arg, Expr) && arg.head == :$ # interpolation
+        return esc(arg.args[1])
+    else
+        return esc(arg)
     end
-    return args
 end
 
 # ------------------------------------------------------------------------------

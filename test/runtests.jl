@@ -101,6 +101,55 @@ using Test
         @test string(T(:p, (:al, "al", 1, 2.5, true))) == "p(al, \"al\", 1, 2.5, true)"
     end
 
+    @testset "$T with fields" for T in (Fact, Pattern)
+        # Fields are sorted by name, so their order does not matter.
+        x = T(:person, (name=:bob, age=42))
+        @test x.arguments === (age=42, name=:bob)
+        @test x == T(:person, (age=42, name=:bob))
+        @test isequal(x, T(:person, (age=42, name=:bob)))
+        @test hash(x) == hash(T(:person, (age=42, name=:bob)))
+        @test length(Set([x, T(:person, (age=42, name=:bob))])) == 1
+        @test string(x) == "person(age=42, name=bob)"
+        @test string(T(:p, (b="al", a=:al))) == "p(a=al, b=\"al\")"
+
+        # A fact with no fields is the same as one with no arguments.
+        @test T(:p, NamedTuple()).arguments === ()
+        @test T(:p, NamedTuple()) == T(:p, ())
+
+        # Fields must have the same names and values.
+        @test x != T(:person, (name=:bob, age=43))
+        @test x != T(:person, (name=:bob, years=42))
+        @test x != T(:person, (name=:bob,))
+        @test x != T(:person, (name=:bob, age=42, city="Leeds"))
+        @test T(:p, (a=true,)) != T(:p, (a=1,))
+        @test !isequal(T(:p, (a=0.0,)), T(:p, (a=-0.0,)))
+        @test isequal(T(:p, (a=NaN,)), T(:p, (a=NaN,)))
+
+        # Fields are never the same as positional arguments.
+        @test T(:person, (age=42, name=:bob)) != T(:person, (42, :bob))
+        @test !isequal(T(:person, (age=42, name=:bob)), T(:person, (42, :bob)))
+        @test length(Set([T(:person, (age=42, name=:bob)), T(:person, (42, :bob))])) == 2
+    end
+
+    @testset "Well-formed fields" begin
+        @test isfact(Fact(:person, (name=:bob, age=42, city="Leeds", alive=true,
+                                    spouse=nothing)))
+        for s in (:_, :__, :_x)
+            @test !isfact(Fact(:person, NamedTuple{(s,)}((:bob,))))
+            @test !isfact(Fact(:person, (name=s,)))
+            @test !ispattern(Pattern(:person, NamedTuple{(s,)}((:bob,))))
+        end
+        @test !isfact(Fact(:person, (name=[1],)))
+        @test ispattern(Pattern(:person, (name=:_n, age=:_, city="Leeds", spouse=nothing)))
+        # __ is not a field value: a pattern with fields already allows more fields.
+        @test !ispattern(Pattern(:person, (name=:__,)))
+        @test !ispattern(Pattern(:person, (name=[1],)))
+        # Assertions check their facts.
+        @test RuleEngine.Assertion(1, Fact(:person, (name=:bob,))).fact ==
+              Fact(:person, (name=:bob,))
+        @test_throws ArgumentError RuleEngine.Assertion(1, Fact(:person, (name=:_x,)))
+    end
+
     @testset "Assertions" begin
         fact = Fact(:parent, (:bob, :al))
         assertion = Assertion(1, fact)
@@ -194,6 +243,9 @@ using Test
             @test unify(p, f) === nothing
         end
         @test RuleEngine.unify(Pattern(:p, (:bob,)), Fact(:q, (:bob,))) === nothing
+        # A positional pattern does not match a fact with fields, even by position.
+        @test RuleEngine.unify(Pattern(:p, (:_x, :_y)), Fact(:p, (a=1, b=2))) === nothing
+        @test RuleEngine.unify(Pattern(:p, (:__,)), Fact(:p, (a=1,))) === nothing
 
         # Variables are bound once, and must then match their value.
         @test unify((:_x, :al), (:bob, :al)) == x
@@ -206,6 +258,53 @@ using Test
         @test length(x) == 1
 
         @test_throws ArgumentError unify((:__, :al), (:bob, :al))
+    end
+
+    @testset "Unify fields" begin
+        unify(p, f, bindings...) = RuleEngine.unify(Pattern(:p, p), Fact(:p, f), bindings...)
+        bind(pairs...) = foldl((b, (v, x)) -> RuleEngine.extend(b, v, x), pairs;
+                               init=RuleEngine.null_bindings)
+        bob = (name=:bob, age=42, city="Leeds", spouse=nothing)
+
+        # Fields match by name, in any order, and the fact may have more fields.
+        @test unify((name=:bob,), bob) == RuleEngine.null_bindings
+        @test unify((city="Leeds", name=:bob), bob) == RuleEngine.null_bindings
+        @test unify((age=42.0, spouse=nothing), bob) == RuleEngine.null_bindings
+        @test unify((name=:_, age=:_), bob) == RuleEngine.null_bindings
+        @test unify((age=:_a, name=:_n), bob) == bind(:_n => :bob, :_a => 42)
+        @test unify((name=:_n, city=:_c), bob)[:_c] == "Leeds"
+
+        # Every field the pattern names must be in the fact, with a matching value.
+        @test unify((name=:al,), bob) === nothing
+        @test unify((name="bob",), bob) === nothing
+        @test unify((name=:bob, job=:_), bob) === nothing
+        @test unify((name=:bob, job=nothing), bob) === nothing
+        @test unify((spouse=:_s, name=:al), bob) === nothing
+        @test unify((alive=true,), (alive=1,)) === nothing
+        @test unify((alive=1,), (alive=true,)) === nothing
+        @test RuleEngine.unify(Pattern(:p, (name=:bob,)), Fact(:q, bob)) === nothing
+
+        # Variables are bound once, and must then match their value, across fields too.
+        @test unify((a=:_x, b=:_x), (a=1, b=1.0)) == bind(:_x => 1)
+        @test unify((a=:_x, b=:_x), (a=1, b=2)) === nothing
+        @test unify((a=:_x, b=:_x), (a=1, b=true)) === nothing
+        @test unify((name=:_n,), bob, bind(:_n => :bob)) == bind(:_n => :bob)
+        @test unify((name=:_n,), bob, bind(:_n => :al)) === nothing
+        @test unify((age=:_a,), bob, bind(:_n => :bob)) == bind(:_n => :bob, :_a => 42)
+
+        # Fields never match positional arguments, either way round.
+        @test unify((a=:_x,), (1,)) === nothing
+        @test unify((:_x,), (a=1,)) === nothing
+        @test unify((:_x, :_y), (a=1, b=2)) === nothing
+        @test unify((:__,), (a=1,)) === nothing
+
+        # The kinds can be worked out once and reused, as match nodes do.
+        pattern = Pattern(:p, (name=:_n, age=:_))
+        kinds = RuleEngine.argument_kinds(pattern)
+        @test RuleEngine.unify(pattern, Fact(:p, bob), RuleEngine.null_bindings, kinds) ==
+              bind(:_n => :bob)
+
+        @test_throws ArgumentError unify((name=:__,), bob)
     end
 
     @testset "Rule DSL" begin
@@ -349,6 +448,90 @@ using Test
                 $clause
             end)
             @test expansion_error(facts) isa ArgumentError
+        end
+    end
+
+    @testset "Rule DSL fields" begin
+        rules = RuleEngine.Ruleset(:fields)
+        bind(pairs...) = foldl((b, (v, x)) -> RuleEngine.extend(b, v, x), pairs;
+                               init=RuleEngine.null_bindings)
+
+        # Fields can have constants, wildcards, nothing, variables, and constraints, and
+        # can follow a semicolon. They are sorted by name.
+        RuleEngine.@rule (fields, rules) begin
+            _p = person(name=_n, age=_a:(_a >= 18), city=_, spouse=nothing, job="cook")
+            person(; name=_m, age=_b > _a)
+            =>
+            (_p, _n, _a, _m, _b)
+        end
+        rule = rules.rules[end]
+        first, second = rule.preconditions
+        @test first.match_pattern == Pattern(:person, (name=:_n, age=:_a, city=:_,
+                                                       spouse=nothing, job="cook"))
+        @test keys(first.match_pattern.arguments) == (:age, :city, :job, :name, :spouse)
+        @test first.clause.match_variables == [:_p, :_a, :_n]
+        @test only(first.clause.match_constraints) == :(_a >= 18)
+        @test second.match_pattern == Pattern(:person, (name=:_m, age=:_b))
+        @test only(second.clause.join_constraints) == :(_b > _a)
+        # The action takes the variables in the order of the sorted fields.
+        @test second.clause.action_variables == [:_p, :_a, :_n, :_b, :_m]
+        @test rule.action(:p, 42, :bob, 50, :al) == (:p, :bob, 42, :al, 50)
+        @test only(first.match_functions)(bind(:_a => 18))
+        @test !only(first.match_functions)(bind(:_a => 17))
+
+        # Existential patterns can have fields too.
+        RuleEngine.@rule (no_city, rules) begin
+            person(name=_n)
+            no(person(name=_n, city=_c:(_c != "Leeds")))
+            =>
+            _n
+        end
+        @test rules.rules[end].preconditions[2].existential === :no
+        @test rules.rules[end].preconditions[2].match_pattern ==
+              Pattern(:person, (name=:_n, city=:_c))
+
+        RuleEngine.@facts (initial, rules) begin
+            person(name=bob, age=42, city="Leeds", spouse=_, alive=true)
+            person(; age=-2.5, name=nothing)
+            done()
+        end
+        @test rules.facts == [Fact(:person, (name=:bob, age=42, city="Leeds",
+                                             spouse=nothing, alive=true)),
+                              Fact(:person, (name=nothing, age=-2.5)),
+                              Fact(:done, ())]
+
+        # Mixing positional arguments and fields, giving a field twice, a wildcard or
+        # variable as a field name, and __ as a field value are errors.
+        function expansion_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+        end
+        for clause in (:(p(bob, age=1)), :(p(bob; age=1)), :(p(age=1, age=2)),
+                       :(p(_x=1)), :(p(_=1)), :(p(__=1)), :(p(age=__)),
+                       :(p(name=_n, age=__)), :(p(; age)), :(p(age=_a:true)),
+                       :(p(age=1 + 1)), :(p(age=:bob)), :(no(p(age=_a), q(_a))))
+            rule = :(RuleEngine.@rule (r, rules) begin
+                $clause
+                =>
+                nothing
+            end)
+            @test expansion_error(rule) isa ArgumentError
+        end
+        for clause in (:(p(bob, age=1)), :(p(age=1, age=2)), :(p(_x=1)), :(p(age=_x)),
+                       :(p(age=1 + 1)), :(p(age=:bob)))
+            facts = :(RuleEngine.@facts (f, rules) begin
+                $clause
+            end)
+            @test expansion_error(facts) isa ArgumentError
+        end
+        for clause in (:(p(bob, age=1)), :(p(age=1, age=2)))
+            @test expansion_error(:(RuleEngine.@posit $clause)) isa ArgumentError
         end
     end
 
@@ -1133,6 +1316,91 @@ using Test
     end
     # Call the main function of an example module, which was defined after this code
     run_main(m, args...) = Base.invokelatest(getglobal(m, :main), args...)
+
+    @testset "Engine fields" begin
+        facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
+        person(; fields...) = Fact(:person, values(fields))
+
+        # Rules join facts with fields to positional facts and to each other.
+        rules = RuleEngine.Ruleset(:fields)
+        RuleEngine.@rule (adult, rules) begin
+            _p = person(name=_n, age=_a >= 18)
+            =>
+            RuleEngine.@posit adult(_n, $(_p.fact.arguments.age))
+        end
+        RuleEngine.@rule (minor, rules) begin
+            person(age=_a < 18, name=_n)
+            parent(_x, _n)
+            person(name=_x, city=_c)
+            =>
+            RuleEngine.@posit lives(name=_n, city=_c)
+        end
+        RuleEngine.@rule (no_city, rules) begin
+            person(name=_n)
+            no(person(name=_n, city=_))
+            =>
+            RuleEngine.@posit homeless(_n)
+        end
+        RuleEngine.@facts (initial, rules) begin
+            person(name=bob, age=42, city="Leeds")
+            person(name=al, age=17)
+            parent(bob, al)
+        end
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            RuleEngine.start_inference()
+            @test facts(inference) == Set([person(name=:bob, age=42, city="Leeds"),
+                                           person(name=:al, age=17),
+                                           Fact(:parent, (:bob, :al)),
+                                           Fact(:adult, (:bob, 42)),
+                                           Fact(:lives, (name=:al, city="Leeds")),
+                                           Fact(:homeless, (:al,))])
+
+            # Asserting the same fact with its fields in another order finds the first.
+            n_facts = length(inference.working_memory)
+            a = RuleEngine.@posit person(age=17, name=al)
+            @test a.fact == person(name=:al, age=17)
+            @test a in values(inference.working_memory)
+            @test length(inference.working_memory) == n_facts
+
+            # A field set to nothing is still a field, which no(...) sees.
+            n = 20
+            tim = RuleEngine.@posit person(name=tim, age=$(n + 1), city=nothing)
+            RuleEngine.start_inference()
+            @test Fact(:adult, (:tim, 21)) in facts(inference)
+            @test Fact(:homeless, (:tim,)) ∉ facts(inference)
+
+            # Replacing a fact matches its new fields, and retraction unmatches it.
+            tim = RuleEngine.@replace tim person(name=tim, age=$n)
+            @test tim.fact == person(name=:tim, age=20)
+            RuleEngine.start_inference()
+            @test Fact(:homeless, (:tim,)) in facts(inference)
+            RuleEngine.retract(tim)
+            @test person(name=:tim, age=20) ∉ facts(inference)
+            @test RuleEngine.assert(:person; name=:sue, age=30).fact ==
+                  person(name=:sue, age=30)
+            @test_throws ArgumentError RuleEngine.assert(:person, :sue; age=30)
+        end
+
+        # Patterns that differ only in the order of their fields share a match node.
+        rules = RuleEngine.Ruleset(:sharing)
+        RuleEngine.@rule (one, rules) begin
+            person(name=_n, age=_a)
+            =>
+            nothing
+        end
+        RuleEngine.@rule (two, rules) begin
+            person(age=_a, name=_n)
+            =>
+            nothing
+        end
+        RuleEngine.@inference begin
+            inference = RuleEngine.active_inference()
+            RuleEngine.activate(rules)
+            @test length(inference.match_index[:person]) == 1
+        end
+    end
 
     @testset "Fizz Buzz example" begin
         # Counting to 100

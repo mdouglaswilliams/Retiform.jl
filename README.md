@@ -18,9 +18,9 @@ rules one at a time until no more can run.
 
 Version 0.3.0, in early development. The API may change.
 
-- **Works:** forward chaining. This includes rules with variables and constraints, the
-  `no` and `all` existential patterns, retraction, rule priorities, six agenda strategies,
-  tracing, and graphing the rule network.
+- **Works:** forward chaining. This includes rules with variables and constraints, facts
+  and patterns with named fields, the `no` and `all` existential patterns, retraction,
+  rule priorities, six agenda strategies, tracing, and graphing the rule network.
 - **Not yet implemented:** backward chaining.
 
 ## Installation
@@ -117,7 +117,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 413 tests. They cover every source file, the engine running complete rulesets,
+There are 541 tests. They cover every source file, the engine running complete rulesets,
 and the output of all three examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
