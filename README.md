@@ -97,13 +97,14 @@ and checks their output.
 
 ## Examples
 
-The [examples](examples) folder has four complete programs. Run each one from this folder:
+The [examples](examples) folder has five complete programs. Run each one from this folder:
 
 | Example | What it shows | Command |
 |---------|---------------|---------|
 | [Ancestors.jl](examples/Ancestors.jl) | Finds a person's ancestors in a family tree. It asks for a name; try `penelope`. | `julia --project=. examples/Ancestors.jl` |
 | [AncestorsFields.jl](examples/AncestorsFields.jl) | The same search with named fields, templates, and `_parents[:mother]` to read a field. | `julia --project=. examples/AncestorsFields.jl` |
 | [Towers.jl](examples/Towers.jl) | Solves the Towers of Hanoi for 6 rings in 63 moves, using goals and `no`/`all` patterns. Writes `towers.dot`. | `julia --project=. examples/Towers.jl` |
+| [ReactorFields.jl](examples/ReactorFields.jl) | A translation of an OPS5 program that diagnoses nuclear reactor accidents, using fields, templates, `@modify`, and priorities in place of OPS5's LEX strategy. It asks for readings and questions. | `julia --project=. examples/ReactorFields.jl` |
 | [Fizzbuzz.jl](examples/Fizzbuzz.jl) | Counts to 100 with a two-step rule cycle, using the `:complexity` strategy to pick FIZZBUZZ over FIZZ or BUZZ. | `julia --project=. examples/Fizzbuzz.jl` |
 
 ## Known limitations
@@ -120,8 +121,8 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 684 tests. They cover every source file, the engine running complete rulesets,
-and the output of all four examples. A consistency check also makes 500 runs of random
+There are 702 tests. They cover every source file, the engine running complete rulesets,
+and the output of all five examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
 On GitHub, the [CI workflow](.github/workflows/CI.yml) runs the tests on every push and

@@ -242,4 +242,4 @@ The apples were given the default price of 1. Fields are always shown sorted by 
 ## Next steps
 
 - [The Rule Language](@ref) describes everything a rule can contain.
-- [Examples](@ref) walks through four larger programs.
+- [Examples](@ref) walks through five larger programs.

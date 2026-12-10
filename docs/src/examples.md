@@ -1,6 +1,6 @@
 # Examples
 
-The `examples` folder has four complete programs. Run each one from the project folder,
+The `examples` folder has five complete programs. Run each one from the project folder,
 for example:
 
 ```
@@ -150,4 +150,69 @@ The program:
 using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
     read(joinpath(pkgdir(Retiform), "examples", "Fizzbuzz.jl"), String)))
+```
+
+## Reactor accident diagnosis
+
+`examples/ReactorFields.jl` is a translation of a sample OPS5 program by Michael Mauldin
+(1984), based on William R. Nelson's REACTOR expert system (*Proceedings of AAAI*, 1982).
+It asks for readings from a nuclear reactor's systems, classifies them, diagnoses the
+accident, and then answers questions about how it reached its diagnosis.
+
+Its facts have [fields](language.md#Fields), and each OPS5 `literalize` becomes a
+[template](language.md#Templates) whose defaults of `nothing` stand for OPS5's `nil`:
+
+- A `task` fact's `goal` field moves the program through four phases: `input`, `classify`,
+  `diagnose`, and `explain`. Every rule matches the task with the goal of its phase, and
+  the rule that ends a phase uses `@modify` to change the goal.
+- In the `input` phase, `get_value`, `get_trend`, and `get_status` ask for the readings,
+  and `@modify` records each one in a `fact`'s `raw_value`, `change`, or `status` field.
+- In the `classify` phase, `classify_low` and `classify_high` mark a value low (below 33)
+  or high (above 66), and `classify_decreasing` and `classify_increasing` mark a trend
+  that changed by more than 3. Since every fact has a `raw_value` and a `change` field,
+  usually `nothing`, their constraints check for `nothing` first, as in
+  `raw_value=_raw:(!isnothing(_raw) && _raw < 33)`.
+- In the `diagnose` phase, rules 1 to 4 draw conclusions about the systems, and rules 5 to
+  9 name the accident. Each asserts `trace` facts that record the facts it used.
+- In the `explain` phase, the program asks for a word. `facts` prints the traces, and a
+  word such as `high` or `steady` prints the readings classified that way.
+
+OPS5's LEX strategy ran a rule with more specific conditions before a more general one
+that matched the same facts. Here, priorities do that: `classify_nominal` and
+`classify_steady` have priority -5, so they only classify the readings that the other
+rules didn't, and the rules that end a phase have priority -10, so they run after every
+other rule of their phase.
+
+As in the OPS5 program, `rule_4` tests the value of containment pressure, which only ever
+has a trend, so it never runs, and neither does `rule_7`, which depends on it.
+
+Here it is, with a rising primary coolant system temperature and a low feedwater flow, and
+the questions `facts` and `low`:
+
+```@example examples
+reactor = load_example("ReactorFields.jl")
+mktemp() do path, io
+    # An id, hpis status, steam flow, the old and new sg level, pcs temperature, and pcs
+    # pressure, feedwater flow, containment radiation, the old and new containment
+    # pressure, and the questions
+    for line in ("run-1", "off", 50, 50, 50, 50, 60, 50, 50, 20, 50, 50, 50,
+                 "facts", "low", "none")
+        println(io, line)
+    end
+    close(io)
+    open(path) do input
+        redirect_stdin(input) do
+            reactor.main()
+        end
+    end
+end
+nothing # hide
+```
+
+The program:
+
+```@eval
+using Markdown, Retiform
+Markdown.MD(Markdown.Code("julia",
+    read(joinpath(pkgdir(Retiform), "examples", "ReactorFields.jl"), String)))
 ```

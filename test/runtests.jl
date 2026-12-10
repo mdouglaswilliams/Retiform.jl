@@ -1740,6 +1740,83 @@ using Test
         @test isnothing(Retiform.current_inference)
     end
 
+    @testset "Reactor example" begin
+        # Run the example, entering the lines on stdin, and return its output
+        reactor = load_example("ReactorFields.jl")
+        function run_example(lines...)
+            mktemp() do output_path, output
+                mktemp() do input_path, input
+                    foreach(line -> println(input, line), lines)
+                    close(input)
+                    open(input_path) do input
+                        redirect_stdio(stdin=input, stdout=output) do
+                            run_main(reactor)
+                        end
+                    end
+                end
+                close(output)
+                read(output_path, String)
+            end
+        end
+        # The readings, in the order the program asks for them: an id, hpis status, steam
+        # flow, the old and new sg level, pcs temperature, and pcs pressure, feedwater flow,
+        # containment radiation, and the old and new containment pressure
+        readings(; hpis="off", steam=50, sg=(50, 50), temperature=(50, 50),
+                 pressure=(50, 50), feedwater=50) =
+            ("run", hpis, steam, sg..., temperature..., pressure..., feedwater, 50, 50, 50)
+        conclusions(output) = filter(contains(r"^(Rule|No diagnosis)"), split(output, '\n'))
+
+        # Loss of feedwater: pcs temperature increasing and feedwater flow low. Then ask
+        # each kind of question, and an empty line to end them.
+        output = run_example(readings(temperature=(50, 60), feedwater=20)...,
+                             "facts", "low", "increasing", "nominal", "")
+        @test conclusions(output) == [
+            "Rule classify-increasing concludes that pcs temperature is increasing",
+            "Rule classify-low concludes that feedwater flow is low",
+            "Rule classify-steady concludes that containment pressure is steady",
+            "Rule classify-steady concludes that pcs pressure is steady",
+            "Rule classify-steady concludes that sg level is steady",
+            "Rule classify-nominal concludes that containment radiation is nominal",
+            "Rule classify-nominal concludes that steam flow is nominal",
+            "Rule 2 concludes:    pcs heat-transfer inadequate",
+            "Rule 5 concludes accident is loss of feedwater"]
+        for line in ("Fact used: rule_2 used pcs temperature increasing",
+                     "Fact used: rule_5 used pcs heat_transfer inadequate",
+                     "Fact used: rule_5 used feedwater flow low",
+                     "low: feedwater flow 20",
+                     "increasing: pcs temperature changed 10",
+                     "nominal: steam flow 50",
+                     "nominal: containment radiation 50")
+            @test contains(output, line)
+        end
+
+        # Steam generator tube rupture: pcs pressure decreasing with hpis on, and sg level
+        # increasing. An answer that isn't on or off, or isn't a number, is asked again.
+        output = run_example("run", "maybe", "on", "lots", 50, 40, 60, 50, 50, 60, 40,
+                             50, 50, 50, 50, "none")
+        @test count("Enter value for hpis [on, off]: ", output) == 2
+        @test count("Enter value for steam flow [1..100]: ", output) == 2
+        @test conclusions(output)[end-1:end] == [
+            "Rule 1 concludes:    pcs integrity challenged",
+            "Rule 8 concludes accident is steam generator tube rupture"]
+
+        # Steam line break: sg level decreasing and steam flow high
+        output = run_example(readings(steam=90, sg=(60, 40))..., "high", "none")
+        @test conclusions(output)[end-1:end] == [
+            "Rule 3 concludes:    sg inventory inadequate",
+            "Rule 9 concludes accident is steam line break"]
+        @test contains(output, "high: steam flow 90")
+
+        # Nothing abnormal. The end of the input ends the questions.
+        output = run_example(readings()...)
+        @test conclusions(output)[end] == "No diagnosis"
+        @test contains(output, "Starting explanations")
+
+        # The end of the input while reading the readings is an error
+        @test_throws ErrorException("no more input") run_example("run", "on")
+        @test isnothing(Retiform.current_inference)
+    end
+
     @testset "Towers example" begin
         # Solve the puzzle for 6 rings, in a temporary folder for the graph it writes
         towers = load_example("Towers.jl")
