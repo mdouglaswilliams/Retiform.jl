@@ -44,6 +44,8 @@ jobs:
       - uses: codecov/codecov-action@v7
         with:
           files: lcov.info
+          # Upload only lcov.info, not other files the uploader would find in the workspace
+          disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
           # A failed upload doesn't fail the tests
           fail_ci_if_error: false
