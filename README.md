@@ -27,17 +27,17 @@ Version 0.4.0, in early development. The API may change.
 
 ## Installation
 
-Retiform.jl is not registered. To try it, clone this repository and, from its folder, run:
-
-```
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-```
-
-To use it from another project, add it by path:
+Install it from the General registry, in the Julia REPL:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/Retiform")
+Pkg.add("Retiform")
+```
+
+or type `]` and run `add Retiform`. To try the latest development version instead:
+
+```julia
+Pkg.add(url="https://github.com/mdouglaswilliams/Retiform.jl")
 ```
 
 It needs Julia 1.10 or later. It's tested on Julia 1.13.
@@ -121,7 +121,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
 There are 684 tests. They cover every source file, the engine running complete rulesets,
-and the output of all three examples. A consistency check also makes 500 runs of random
+and the output of all four examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
 On GitHub, the [CI workflow](.github/workflows/CI.yml) runs the tests on every push and

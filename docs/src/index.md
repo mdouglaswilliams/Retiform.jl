@@ -56,17 +56,17 @@ Version 0.4.0, in early development. The API may change.
 
 ## Installation
 
-Retiform.jl is not registered. Clone its repository and, from its folder, run:
-
-```
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-```
-
-To use it from another project, add it by path:
+Install it from the General registry, in the Julia REPL:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/Retiform")
+Pkg.add("Retiform")
+```
+
+or type `]` and run `add Retiform`. To try the latest development version instead:
+
+```julia
+Pkg.add(url="https://github.com/mdouglaswilliams/Retiform.jl")
 ```
 
 It needs Julia 1.10 or later, and is tested on Julia 1.13.
