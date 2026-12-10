@@ -41,16 +41,17 @@ Working Memory: 4 entries
 
 Version 0.4.0, in early development. The API may change.
 
-- **Works:** forward chaining. This includes rules with variables and constraints, the
-  `no` and `all` existential patterns, retraction, rule priorities, six agenda strategies,
-  tracing, and graphing the rule network.
+- **Works:** forward chaining. This includes rules with variables and constraints, facts
+  and patterns with named fields and templates, the `no` and `all` existential patterns,
+  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
+  network.
 - **Not yet implemented:** backward chaining.
 
 ## Where to go next
 
 - The [Tutorial](@ref) builds a small program one step at a time.
 - [The Rule Language](@ref) describes every part of the language.
-- [Examples](@ref) walks through the three example programs.
+- [Examples](@ref) walks through the four example programs.
 - The [API Reference](@ref) documents every exported name.
 - [Internals](@ref) explains how the engine works, for contributors.
 

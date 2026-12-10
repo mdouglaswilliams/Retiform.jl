@@ -5,8 +5,8 @@ DocTestSetup = :(using Retiform)
 ```
 
 This tutorial builds a small program that keeps a shop's shelves stocked. It introduces
-facts, rules, constraints, existential patterns, retraction, tracing, and stopping an
-inference. Each step can be typed into the Julia REPL after `using Retiform`.
+facts, rules, constraints, existential patterns, retraction, tracing, stopping an
+inference, and facts with named fields. Each step can be typed into the Julia REPL after `using Retiform`.
 
 ## Facts and a first rule
 
@@ -196,7 +196,50 @@ Sold out of figs
 false
 ```
 
+## Named fields
+
+A fact can name its arguments instead of relying on their order: `item(name=apples,
+stock=3)` is a fact with **fields**. A **template** declares the fields of a predicate, and
+gives defaults to the ones a fact may leave out. It also catches a misspelled field, which
+would otherwise just match nothing:
+
+```jldoctest tutorial
+julia> catalog = Ruleset();
+
+julia> @template catalog item(name, stock, price=1);
+
+julia> @facts (items, catalog) begin
+           item(name=apples, stock=3)
+           item(name=pears, stock=12, price=2)
+       end;
+```
+
+A pattern with fields matches a fact that has those fields, in any order, and ignores the
+others. `@modify` changes some fields of the fact bound to a variable, and `_i[:price]`
+reads one field without binding a variable to it:
+
+```jldoctest tutorial
+julia> @rule (restock, catalog) begin
+           _i = item(name=_n, stock=_s < 5)
+           =>
+           println("Restocking ", _n, " at ", _i[:price], " each")
+           @modify _i stock=$(_s + 10)
+       end;
+
+julia> @inference begin
+           activate(catalog)
+           start_inference()
+           wm()
+       end
+Restocking apples at 1 each
+Working Memory: 2 entries
+  f-2: item(name=pears, price=2, stock=12)
+  f-3: item(name=apples, price=1, stock=13)
+```
+
+The apples were given the default price of 1. Fields are always shown sorted by name.
+
 ## Next steps
 
 - [The Rule Language](@ref) describes everything a rule can contain.
-- [Examples](@ref) walks through three larger programs.
+- [Examples](@ref) walks through four larger programs.
