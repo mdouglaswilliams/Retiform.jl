@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Examples · Retiform.jl</title><meta name="title" content="Examples · Retiform.jl"/><meta property="og:title" content="Examples · Retiform.jl"/><meta property="twitter:title" content="Examples · Retiform.jl"/><meta name="description" content="Documentation for Retiform.jl."/><meta property="og:description" content="Documentation for Retiform.jl."/><meta property="twitter:description" content="Documentation for Retiform.jl."/><meta property="og:url" content="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><meta property="twitter:url" content="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><link rel="canonical" href="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Retiform.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../tutorial/">Tutorial</a></li><li><a class="tocitem" href="../language/">The Rule Language</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Ancestors"><span>Ancestors</span></a></li><li><a class="tocitem" href="#Ancestors,-with-named-fields"><span>Ancestors, with named fields</span></a></li><li><a class="tocitem" href="#Towers-of-Hanoi"><span>Towers of Hanoi</span></a></li><li><a class="tocitem" href="#Fizz-Buzz"><span>Fizz Buzz</span></a></li></ul></li><li><a class="tocitem" href="../api/">API Reference</a></li><li><a class="tocitem" href="../internals/">Internals</a></li><li><a class="tocitem" href="../internal_api/">Internal API: Language</a></li><li><a class="tocitem" href="../internal_api_engine/">Internal API: Engine</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/Retiform.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/Retiform.jl/blob/main/docs/src/examples.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Examples"><a class="docs-heading-anchor" href="#Examples">Examples</a><a id="Examples-1"></a><a class="docs-heading-anchor-permalink" href="#Examples" title="Permalink"></a></h1><p>The <code>examples</code> folder has four complete programs. Run each one from the project folder, for example:</p><pre><code class="nohighlight hljs">julia --project=. examples/Fizzbuzz.jl</code></pre><p>Each example defines a <code>main</code> function and only calls it when run as a script, so it can also be loaded with <code>include</code> and run with different arguments.</p><h2 id="Ancestors"><a class="docs-heading-anchor" href="#Ancestors">Ancestors</a><a id="Ancestors-1"></a><a class="docs-heading-anchor-permalink" href="#Ancestors" title="Permalink"></a></h2><p><code>examples/Ancestors.jl</code> finds all the known ancestors of a person in a small family tree. Its facts give each person&#39;s mother and father, with <code>_</code> where a parent is unknown.</p><ul><li><code>initialize</code> has no preconditions, so it runs first. It asks for a name, and asserts a <code>request</code> fact for it.</li><li><code>print_ancestors</code> matches a request and that person&#39;s <code>parents</code> fact. It prints each known parent, asserts a request for each one, and retracts the request it has handled.</li><li><code>remove_request</code> has priority -100, so it runs only when no other rule can. It retracts a request for someone whose parents are not known.</li></ul><p>With the default <code>:depth</code> strategy, the newest requests are handled first. A father&#39;s request is asserted after the mother&#39;s, so the search follows the father&#39;s side of the tree to its end before the mother&#39;s. Here it is, entering <code>penelope</code>:</p><pre><code class="language-julia hljs">ancestors = load_example(&quot;Ancestors.jl&quot;)
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Examples · Retiform.jl</title><meta name="title" content="Examples · Retiform.jl"/><meta property="og:title" content="Examples · Retiform.jl"/><meta property="twitter:title" content="Examples · Retiform.jl"/><meta name="description" content="Documentation for Retiform.jl."/><meta property="og:description" content="Documentation for Retiform.jl."/><meta property="twitter:description" content="Documentation for Retiform.jl."/><meta property="og:url" content="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><meta property="twitter:url" content="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><link rel="canonical" href="https://mdouglaswilliams.github.io/Retiform.jl/stable/examples/"/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Retiform.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../tutorial/">Tutorial</a></li><li><a class="tocitem" href="../language/">The Rule Language</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Ancestors"><span>Ancestors</span></a></li><li><a class="tocitem" href="#Ancestors,-with-named-fields"><span>Ancestors, with named fields</span></a></li><li><a class="tocitem" href="#Towers-of-Hanoi"><span>Towers of Hanoi</span></a></li><li><a class="tocitem" href="#Fizz-Buzz"><span>Fizz Buzz</span></a></li><li><a class="tocitem" href="#Reactor-accident-diagnosis"><span>Reactor accident diagnosis</span></a></li></ul></li><li><a class="tocitem" href="../api/">API Reference</a></li><li><a class="tocitem" href="../internals/">Internals</a></li><li><a class="tocitem" href="../internal_api/">Internal API: Language</a></li><li><a class="tocitem" href="../internal_api_engine/">Internal API: Engine</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/Retiform.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/Retiform.jl/blob/main/docs/src/examples.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Examples"><a class="docs-heading-anchor" href="#Examples">Examples</a><a id="Examples-1"></a><a class="docs-heading-anchor-permalink" href="#Examples" title="Permalink"></a></h1><p>The <code>examples</code> folder has five complete programs. Run each one from the project folder, for example:</p><pre><code class="nohighlight hljs">julia --project=. examples/Fizzbuzz.jl</code></pre><p>Each example defines a <code>main</code> function and only calls it when run as a script, so it can also be loaded with <code>include</code> and run with different arguments.</p><h2 id="Ancestors"><a class="docs-heading-anchor" href="#Ancestors">Ancestors</a><a id="Ancestors-1"></a><a class="docs-heading-anchor-permalink" href="#Ancestors" title="Permalink"></a></h2><p><code>examples/Ancestors.jl</code> finds all the known ancestors of a person in a small family tree. Its facts give each person&#39;s mother and father, with <code>_</code> where a parent is unknown.</p><ul><li><code>initialize</code> has no preconditions, so it runs first. It asks for a name, and asserts a <code>request</code> fact for it.</li><li><code>print_ancestors</code> matches a request and that person&#39;s <code>parents</code> fact. It prints each known parent, asserts a request for each one, and retracts the request it has handled.</li><li><code>remove_request</code> has priority -100, so it runs only when no other rule can. It retracts a request for someone whose parents are not known.</li></ul><p>With the default <code>:depth</code> strategy, the newest requests are handled first. A father&#39;s request is asserted after the mother&#39;s, so the search follows the father&#39;s side of the tree to its end before the mother&#39;s. Here it is, entering <code>penelope</code>:</p><pre><code class="language-julia hljs">ancestors = load_example(&quot;Ancestors.jl&quot;)
 mktemp() do path, io
     println(io, &quot;penelope&quot;)
     close(io)
@@ -344,4 +344,463 @@ end
 if abspath(PROGRAM_FILE) == @__FILE__
     greet()
     main()
-end</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../api/">API Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 02:02">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+end</code></pre><h2 id="Reactor-accident-diagnosis"><a class="docs-heading-anchor" href="#Reactor-accident-diagnosis">Reactor accident diagnosis</a><a id="Reactor-accident-diagnosis-1"></a><a class="docs-heading-anchor-permalink" href="#Reactor-accident-diagnosis" title="Permalink"></a></h2><p><code>examples/ReactorFields.jl</code> is a translation of a sample OPS5 program by Michael Mauldin (1984), based on William R. Nelson&#39;s REACTOR expert system (<em>Proceedings of AAAI</em>, 1982). It asks for readings from a nuclear reactor&#39;s systems, classifies them, diagnoses the accident, and then answers questions about how it reached its diagnosis.</p><p>Its facts have <a href="../language/#Fields">fields</a>, and each OPS5 <code>literalize</code> becomes a <a href="../language/#Templates">template</a> whose defaults of <code>nothing</code> stand for OPS5&#39;s <code>nil</code>:</p><ul><li>A <code>task</code> fact&#39;s <code>goal</code> field moves the program through four phases: <code>input</code>, <code>classify</code>, <code>diagnose</code>, and <code>explain</code>. Every rule matches the task with the goal of its phase, and the rule that ends a phase uses <code>@modify</code> to change the goal.</li><li>In the <code>input</code> phase, <code>get_value</code>, <code>get_trend</code>, and <code>get_status</code> ask for the readings, and <code>@modify</code> records each one in a <code>fact</code>&#39;s <code>raw_value</code>, <code>change</code>, or <code>status</code> field.</li><li>In the <code>classify</code> phase, <code>classify_low</code> and <code>classify_high</code> mark a value low (below 33) or high (above 66), and <code>classify_decreasing</code> and <code>classify_increasing</code> mark a trend that changed by more than 3. Since every fact has a <code>raw_value</code> and a <code>change</code> field, usually <code>nothing</code>, their constraints check for <code>nothing</code> first, as in <code>raw_value=_raw:(!isnothing(_raw) &amp;&amp; _raw &lt; 33)</code>.</li><li>In the <code>diagnose</code> phase, rules 1 to 4 draw conclusions about the systems, and rules 5 to 9 name the accident. Each asserts <code>trace</code> facts that record the facts it used.</li><li>In the <code>explain</code> phase, the program asks for a word. <code>facts</code> prints the traces, and a word such as <code>high</code> or <code>steady</code> prints the readings classified that way.</li></ul><p>OPS5&#39;s LEX strategy ran a rule with more specific conditions before a more general one that matched the same facts. Here, priorities do that: <code>classify_nominal</code> and <code>classify_steady</code> have priority -5, so they only classify the readings that the other rules didn&#39;t, and the rules that end a phase have priority -10, so they run after every other rule of their phase.</p><p>As in the OPS5 program, <code>rule_4</code> tests the value of containment pressure, which only ever has a trend, so it never runs, and neither does <code>rule_7</code>, which depends on it.</p><p>Here it is, with a rising primary coolant system temperature and a low feedwater flow, and the questions <code>facts</code> and <code>low</code>:</p><pre><code class="language-julia hljs">reactor = load_example(&quot;ReactorFields.jl&quot;)
+mktemp() do path, io
+    # An id, hpis status, steam flow, the old and new sg level, pcs temperature, and pcs
+    # pressure, feedwater flow, containment radiation, the old and new containment
+    # pressure, and the questions
+    for line in (&quot;run-1&quot;, &quot;off&quot;, 50, 50, 50, 50, 60, 50, 50, 20, 50, 50, 50,
+                 &quot;facts&quot;, &quot;low&quot;, &quot;none&quot;)
+        println(io, line)
+    end
+    close(io)
+    open(path) do input
+        redirect_stdin(input) do
+            reactor.main()
+        end
+    end
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">
+Enter id number for this run:
+Enter value for hpis [on, off]: Enter value for steam flow [1..100]: Enter old value for sg level [1..100]: Enter new value for sg level [1..100]: Enter old value for pcs temperature [1..100]: Enter new value for pcs temperature [1..100]: Enter old value for pcs pressure [1..100]: Enter new value for pcs pressure [1..100]: Enter value for feedwater flow [1..100]: Enter value for containment radiation [1..100]: Enter old value for containment pressure [1..100]: Enter new value for containment pressure [1..100]:
+Starting classification...
+Rule classify-increasing concludes that pcs temperature is increasing
+Rule classify-low concludes that feedwater flow is low
+Rule classify-steady concludes that containment pressure is steady
+Rule classify-steady concludes that pcs pressure is steady
+Rule classify-steady concludes that sg level is steady
+Rule classify-nominal concludes that containment radiation is nominal
+Rule classify-nominal concludes that steam flow is nominal
+
+Starting diagnosis...
+Rule 2 concludes:    pcs heat-transfer inadequate
+Rule 5 concludes accident is loss of feedwater
+
+Starting explanations
+Explanations [facts, high/low, none]:     Fact used: rule_5 used feedwater flow low
+    Fact used: rule_5 used pcs heat_transfer inadequate
+    Fact used: rule_2 used pcs temperature increasing
+Explanations [facts, high/low, none]:     low: feedwater flow 20
+Explanations [facts, high/low, none]:</code></pre><p>The program:</p><pre><code class="language-julia hljs"># Reactor accident diagnosis, with named fields
+#
+# A translation of a sample OPS5 program by Michael Mauldin (3/23/84), whose rules are
+# based on Nelson, William R., &quot;REACTOR: An Expert System for Diagnosis and Treatment of
+# Nuclear Reactor Accidents,&quot; Proceedings of AAAI 1982.
+#
+# The program runs in four phases, which the goal of the task fact selects: it asks for
+# readings (input), classifies them as low/nominal/high or decreasing/steady/increasing
+# (classify), diagnoses the accident (diagnose), and answers questions about how it got
+# there (explain).
+#
+# OPS5&#39;s working memory elements become facts with fields. Each OPS5 `literalize` becomes
+# a template, whose defaults of nothing stand for OPS5&#39;s nil, and attribute names such as
+# raw-value become raw_value. OPS5&#39;s `modify` becomes @modify.
+#
+# The OPS5 program relies on the LEX strategy to run a more specific rule before a more
+# general one that matches the same facts: classify-low before classify-nominal, and every
+# rule of a phase before the rule that ends it. Here, priorities give the same order.
+using Retiform
+
+reactor = Ruleset()
+
+# Priorities: a rule that classifies a reading the other rules didn&#39;t runs after them, and
+# a rule that moves to the next phase runs after every other rule of its phase.
+const FALLBACK = -5
+const NEXT_PHASE = -10
+
+@template reactor fact(system, name=nothing, value=nothing, trend=nothing, status=nothing,
+                       raw_value=nothing, change=nothing)
+@template reactor task(goal, subgoal=nothing, query=nothing)
+@template reactor accident(id, type=nothing)
+# OPS5 keeps a trace&#39;s words in the vector attribute elt, such as
+# &quot;rule-1 used pcs pressure decreasing&quot;. Here they are fields: rule, system, name, and value.
+@template reactor trace(rule, system, value, name=nothing)
+
+# ------------------------------------------------------------------------------
+# Reading the user&#39;s input
+# ------------------------------------------------------------------------------
+
+# Print the prompt and return the line the user enters, without its newline. Throw an
+# error at the end of the input.
+function ask(prompt)
+    print(prompt)
+    line = readline(keep=true)
+    isempty(line) &amp;&amp; error(&quot;no more input&quot;)
+    return strip(line)
+end
+
+# Ask until the user enters a number
+function ask_number(prompt)
+    while true
+        answer = ask(prompt)
+        number = something(tryparse(Int, answer), tryparse(Float64, answer), Some(nothing))
+        isnothing(number) || return number
+        println(&quot;Please enter a number.&quot;)
+    end
+end
+
+# Ask until the user enters one of the choices
+function ask_choice(prompt, choices)
+    while true
+        answer = Symbol(ask(prompt))
+        answer in choices &amp;&amp; return answer
+        println(&quot;Please enter one of: &quot;, join(choices, &quot;, &quot;), &quot;.&quot;)
+    end
+end
+
+# Return the first word the user enters as a symbol, or :none for an empty line or the end
+# of the input, as OPS5&#39;s (acceptline none) does
+function ask_query(prompt)
+    print(prompt)
+    words = split(readline())
+    return isempty(words) ? :none : Symbol(first(words))
+end
+
+# ------------------------------------------------------------------------------
+# Input
+# ------------------------------------------------------------------------------
+
+# Start the diagnosis
+@rule (start, reactor) begin
+  =&gt;
+    println()
+    id = Symbol(ask(&quot;Enter id number for this run:  &quot;))
+    @posit task(goal=input)
+    @posit accident(id=$id)
+    @posit fact(system=containment, name=pressure, trend=unknown)
+    @posit fact(system=containment, name=radiation, value=unknown)
+    @posit fact(system=feedwater, name=flow, value=unknown)
+    @posit fact(system=pcs, name=pressure, trend=unknown)
+    @posit fact(system=pcs, name=temperature, trend=unknown)
+    @posit fact(system=sg, name=level, trend=unknown)
+    @posit fact(system=steam, name=flow, value=unknown)
+    @posit fact(system=hpis, status=unknown)
+    println()
+end
+
+# Get numeric values for variables that require a high/steady/low determination. Store
+# them in the raw_value field.
+@rule (get_value, reactor) begin
+    task(goal=input)
+    _fact = fact(system=_system, name=_name, value=unknown, raw_value=nothing)
+  =&gt;
+    value = ask_number(&quot;Enter value for $_system $_name [1..100]: &quot;)
+    @modify _fact raw_value=$value
+end
+
+# Get old and new values for variables which have a trend increasing/decreasing/steady.
+# Store the difference in the change field.
+@rule (get_trend, reactor) begin
+    task(goal=input)
+    _fact = fact(system=_system, name=_name, trend=unknown, change=nothing)
+  =&gt;
+    old = ask_number(&quot;Enter old value for $_system $_name [1..100]: &quot;)
+    new = ask_number(&quot;Enter new value for $_system $_name [1..100]: &quot;)
+    @modify _fact change=$(new - old)
+end
+
+# Get the status for systems
+@rule (get_status, reactor) begin
+    task(goal=input)
+    _fact = fact(system=_system, name=nothing, status=unknown)
+  =&gt;
+    status = ask_choice(&quot;Enter value for $_system [on, off]: &quot;, (:on, :off))
+    @modify _fact status=$status
+end
+
+# After all variables requiring user input have been set, set the goal to classify the
+# inputs in terms of low/high/nominal, increasing/decreasing/steady.
+@rule (end_of_input, reactor, priority = NEXT_PHASE) begin
+    _task = task(goal=input)
+  =&gt;
+    @modify _task goal=classify
+    println()
+    println(&quot;Starting classification...&quot;)
+end
+
+# ------------------------------------------------------------------------------
+# Classification
+# ------------------------------------------------------------------------------
+
+# The next three rules set the value field based on the raw numeric value. Rather than
+# define various nominal values, the program uses a dimensionless numeric scale where 1-32
+# are low, 33-66 are nominal, and 67-100 are high.
+#
+# Every fact has a raw_value and a change field, which are nothing unless the user entered
+# them, so the constraints on them check for nothing first.
+
+@rule (classify_low, reactor) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, value=unknown,
+                 raw_value=_raw:(!isnothing(_raw) &amp;&amp; _raw &lt; 33))
+  =&gt;
+    @modify _fact value=low
+    println(&quot;Rule classify-low concludes that $_system $_name is low&quot;)
+end
+
+@rule (classify_high, reactor) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, value=unknown,
+                 raw_value=_raw:(!isnothing(_raw) &amp;&amp; _raw &gt; 66))
+  =&gt;
+    @modify _fact value=high
+    println(&quot;Rule classify-high concludes that $_system $_name is high&quot;)
+end
+
+@rule (classify_nominal, reactor, priority = FALLBACK) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, value=unknown)
+  =&gt;
+    @modify _fact value=nominal
+    println(&quot;Rule classify-nominal concludes that $_system $_name is nominal&quot;)
+end
+
+# The next three rules classify a trend. If the change from the old value to the new one is
+# 3 units or less, the variable is labelled steady, otherwise it is marked as either
+# increasing or decreasing.
+
+@rule (classify_decreasing, reactor) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, trend=unknown,
+                 change=_change:(!isnothing(_change) &amp;&amp; _change &lt; -3))
+  =&gt;
+    @modify _fact trend=decreasing
+    println(&quot;Rule classify-decreasing concludes that $_system $_name is decreasing&quot;)
+end
+
+@rule (classify_increasing, reactor) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, trend=unknown,
+                 change=_change:(!isnothing(_change) &amp;&amp; _change &gt; 3))
+  =&gt;
+    @modify _fact trend=increasing
+    println(&quot;Rule classify-increasing concludes that $_system $_name is increasing&quot;)
+end
+
+@rule (classify_steady, reactor, priority = FALLBACK) begin
+    task(goal=classify)
+    _fact = fact(system=_system, name=_name, trend=unknown)
+  =&gt;
+    @modify _fact trend=steady
+    println(&quot;Rule classify-steady concludes that $_system $_name is steady&quot;)
+end
+
+# After all variables have been classified, start the diagnosis
+@rule (start_diagnosis, reactor, priority = NEXT_PHASE) begin
+    _task = task(goal=classify)
+  =&gt;
+    @modify _task goal=diagnose
+    println()
+    println(&quot;Starting diagnosis...&quot;)
+end
+
+# ------------------------------------------------------------------------------
+# Diagnosis
+# ------------------------------------------------------------------------------
+
+# PCS integrity challenged?
+@rule (rule_1, reactor) begin
+    task(goal=diagnose)
+    fact(system=pcs, name=pressure, trend=decreasing)
+    fact(system=hpis, status=on)
+  =&gt;
+    @posit fact(system=pcs, name=integrity, status=challenged)
+    println(&quot;Rule 1 concludes:    pcs integrity challenged&quot;)
+    @posit trace(rule=rule_1, system=pcs, name=pressure, value=decreasing)
+    @posit trace(rule=rule_1, system=hpis, value=on)
+end
+
+# Heat transfer inadequate?
+@rule (rule_2, reactor) begin
+    task(goal=diagnose)
+    fact(system=pcs, name=temperature, trend=increasing)
+  =&gt;
+    @posit fact(system=pcs, name=heat_transfer, status=inadequate)
+    println(&quot;Rule 2 concludes:    pcs heat-transfer inadequate&quot;)
+    @posit trace(rule=rule_2, system=pcs, name=temperature, value=increasing)
+end
+
+# SG inventory inadequate?
+@rule (rule_3, reactor) begin
+    task(goal=diagnose)
+    fact(system=sg, name=level, trend=decreasing)
+  =&gt;
+    @posit fact(system=sg, name=inventory, status=inadequate)
+    println(&quot;Rule 3 concludes:    sg inventory inadequate&quot;)
+    @posit trace(rule=rule_3, system=sg, name=level, value=decreasing)
+end
+
+# Containment integrity challenged?
+#
+# As in the OPS5 program, this rule tests the value of containment pressure, but the start
+# rule gives containment pressure a trend instead of a value, so the rule never runs.
+@rule (rule_4, reactor) begin
+    task(goal=diagnose)
+    fact(system=containment, name=radiation, value=high)
+    fact(system=containment, name=pressure, value=high)
+  =&gt;
+    @posit fact(system=containment, name=integrity, status=challenged)
+    println(&quot;Rule 4 concludes:    containment integrity challenged&quot;)
+    @posit trace(rule=rule_4, system=containment, name=radiation, value=high)
+    @posit trace(rule=rule_4, system=containment, name=pressure, value=high)
+end
+
+# Loss of feedwater?
+@rule (rule_5, reactor) begin
+    _task = task(goal=diagnose)
+    _accident = accident(id=_)
+    fact(system=pcs, name=heat_transfer, status=inadequate)
+    fact(system=feedwater, name=flow, value=low)
+  =&gt;
+    @modify _accident type=loss_of_feedwater
+    println(&quot;Rule 5 concludes accident is loss of feedwater&quot;)
+    @modify _task goal=explain
+    @posit trace(rule=rule_5, system=pcs, name=heat_transfer, value=inadequate)
+    @posit trace(rule=rule_5, system=feedwater, name=flow, value=low)
+end
+
+# Loss of feedwater?
+@rule (rule_6, reactor) begin
+    _task = task(goal=diagnose)
+    _accident = accident(id=_)
+    fact(system=sg, name=inventory, status=inadequate)
+    fact(system=feedwater, name=flow, value=low)
+  =&gt;
+    @modify _accident type=loss_of_feedwater
+    println(&quot;Rule 6 concludes accident is loss of feedwater&quot;)
+    @modify _task goal=explain
+    @posit trace(rule=rule_6, system=sg, name=inventory, value=inadequate)
+    @posit trace(rule=rule_6, system=feedwater, name=flow, value=low)
+end
+
+# Loss of coolant?
+@rule (rule_7, reactor) begin
+    _task = task(goal=diagnose)
+    _accident = accident(id=_)
+    fact(system=pcs, name=integrity, status=challenged)
+    fact(system=containment, name=integrity, status=challenged)
+  =&gt;
+    @modify _accident type=loca
+    println(&quot;Rule 7 concludes accident is loss of coolant&quot;)
+    @modify _task goal=explain
+    @posit trace(rule=rule_7, system=pcs, name=integrity, value=challenged)
+    @posit trace(rule=rule_7, system=containment, name=integrity, value=challenged)
+end
+
+# Steam generator tube rupture?
+@rule (rule_8, reactor) begin
+    _task = task(goal=diagnose)
+    _accident = accident(id=_)
+    fact(system=pcs, name=integrity, status=challenged)
+    fact(system=sg, name=level, trend=increasing)
+  =&gt;
+    @modify _accident type=sg_tube_rupture
+    println(&quot;Rule 8 concludes accident is steam generator tube rupture&quot;)
+    @modify _task goal=explain
+    @posit trace(rule=rule_8, system=pcs, name=integrity, value=challenged)
+    @posit trace(rule=rule_8, system=sg, name=level, value=increasing)
+end
+
+# Steam line break?
+@rule (rule_9, reactor) begin
+    _task = task(goal=diagnose)
+    _accident = accident(id=_)
+    fact(system=sg, name=inventory, status=inadequate)
+    fact(system=steam, name=flow, value=high)
+  =&gt;
+    @modify _accident type=steam_line_break
+    println(&quot;Rule 9 concludes accident is steam line break&quot;)
+    @modify _task goal=explain
+    @posit trace(rule=rule_9, system=sg, name=inventory, value=inadequate)
+    @posit trace(rule=rule_9, system=steam, name=flow, value=high)
+end
+
+@rule (no_diagnosis, reactor, priority = NEXT_PHASE) begin
+    _task = task(goal=diagnose)
+  =&gt;
+    println(&quot;No diagnosis&quot;)
+    @modify _task goal=explain
+end
+
+# ------------------------------------------------------------------------------
+# Explanation
+# ------------------------------------------------------------------------------
+
+# Get a single word from the user, and then reply to the words we recognize:
+#
+# facts:       prints the facts used during diagnosis
+# high:        prints variables which are high
+# low:         prints variables which are low
+# nominal:     prints variables which are nominal
+# increasing:  prints variables which are increasing
+# decreasing:  prints variables which are decreasing
+# steady:      prints variables which are steady
+#
+# An empty line, or none, ends the questions.
+
+@rule (start_questions, reactor) begin
+    _task = task(goal=explain, subgoal=nothing)
+  =&gt;
+    @modify _task subgoal=prompt
+    println()
+    println(&quot;Starting explanations&quot;)
+end
+
+@rule (get_user_query, reactor) begin
+    _task = task(goal=explain, subgoal=prompt)
+  =&gt;
+    query = ask_query(&quot;Explanations [facts, high/low, none]: &quot;)
+    @modify _task subgoal=reply query=$query
+end
+
+# Print a line for each trace
+@rule (explain_facts, reactor) begin
+    task(goal=explain, subgoal=reply, query=facts)
+    _trace = trace(rule=_rule, system=_system, value=_value)
+  =&gt;
+    words = filter(!isnothing, (_rule, :used, _system, _trace[:name], _value))
+    println(&quot;    Fact used: &quot;, join(words, &quot; &quot;))
+end
+
+# Print system values
+@rule (explain_value, reactor) begin
+    task(goal=explain, subgoal=reply, query=_type)
+    fact(system=_system, name=_name, raw_value=_value, value=_type)
+  =&gt;
+    println(&quot;    $_type: $_system $_name $_value&quot;)
+end
+
+# Print trends
+@rule (explain_trends, reactor) begin
+    task(goal=explain, subgoal=reply, query=_type)
+    fact(system=_system, name=_name, change=_change, trend=_type)
+  =&gt;
+    println(&quot;    $_type: $_system $_name changed $_change&quot;)
+end
+
+# Having answered the query, set up to ask for another
+@rule (finish_this_query, reactor, priority = NEXT_PHASE) begin
+    _task = task(goal=explain, subgoal=reply, query=_query !== :none)
+  =&gt;
+    @modify _task subgoal=prompt
+end
+
+# No more queries, mark the task finished
+@rule (quit, reactor, priority = NEXT_PHASE) begin
+    _task = task(goal=explain, subgoal=reply, query=none)
+  =&gt;
+    @modify _task goal=finished
+end
+
+function main()
+    @inference begin
+        activate(reactor)
+        start_inference()
+    end
+end
+
+# Run only when this file is run as a script, not when it is included
+if abspath(PROGRAM_FILE) == @__FILE__
+    greet()
+    main()
+end
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../api/">API Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 02:14">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
