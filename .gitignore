@@ -3,6 +3,7 @@ Manifest.toml
 *.jl.cov
 *.jl.*.cov
 *.jl.mem
+lcov.info
 
 # Rule network graphs written by graph_network, and renderings of them
 *.dot

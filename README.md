@@ -1,6 +1,7 @@
 # Retiform.jl
 
 [![CI](https://github.com/mdouglaswilliams/Retiform.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/Retiform.jl/actions/workflows/CI.yml)
+[![Coverage](https://codecov.io/gh/mdouglaswilliams/Retiform.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/mdouglaswilliams/Retiform.jl)
 [![Docs: stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://mdouglaswilliams.github.io/Retiform.jl/stable/)
 [![Docs: dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/Retiform.jl/dev/)
 [![Version](https://img.shields.io/github/v/tag/mdouglaswilliams/Retiform.jl?label=version&sort=semver)](https://github.com/mdouglaswilliams/Retiform.jl/tags)
