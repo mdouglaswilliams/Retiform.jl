@@ -1,10 +1,9 @@
-#   ____        _      _____             _               _ _   |  Julia Rules Engine
-#  |  _ \ _   _| | ___| ____|_ __   __ _(_)_ __   ___   (_) |  |  
-#  | |_) | | | | |/ _ \  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  |  _ <| |_| | |  __/ |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-#  |_| \_\\__,_|_|\___|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |  
-#                                  |___/              |__/     |  
-#
+#   ____      _   _  __                         _ _   |  Retiform.jl
+#  |  _ \ ___| |_(_)/ _| ___  _ __ _ __ ___    (_) |  |  
+#  | |_) / _ \ __| | |_ / _ \| '__| '_ ` _ \   | | |  |  M. Douglas Williams
+#  |  _ <  __/ |_| |  _| (_) | |  | | | | | |_ | | |  |  and other contributors
+#  |_| \_\___|\__|_|_|  \___/|_|  |_| |_| |_(_)/ |_|  |  
+#                                            |__/   
 # A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
 #
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
