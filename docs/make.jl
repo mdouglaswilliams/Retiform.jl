@@ -1,4 +1,4 @@
-# Build the RuleEngine.jl documentation. From the project folder, run:
+# Build the Retiform.jl documentation. From the project folder, run:
 #
 #     julia --project=docs -e 'using Pkg; Pkg.instantiate()'
 #     julia --project=docs docs/make.jl
@@ -9,19 +9,19 @@
 # On GitHub Actions, the CI workflow also publishes the documentation to GitHub Pages.
 
 using Documenter
-using RuleEngine
+using Retiform
 
-DocMeta.setdocmeta!(RuleEngine, :DocTestSetup, :(using RuleEngine); recursive=true)
+DocMeta.setdocmeta!(Retiform, :DocTestSetup, :(using Retiform); recursive=true)
 
 makedocs(
-    sitename = "RuleEngine.jl",
+    sitename = "Retiform.jl",
     authors = "M. Douglas Williams and other contributors",
-    modules = [RuleEngine],
-    repo = Remotes.GitHub("mdouglaswilliams", "RuleEngine.jl"),
+    modules = [Retiform],
+    repo = Remotes.GitHub("mdouglaswilliams", "Retiform.jl"),
     format = Documenter.HTML(
         # Plain file links work when the pages are opened from disk
         prettyurls = get(ENV, "CI", nothing) == "true",
-        canonical = "https://mdouglaswilliams.github.io/RuleEngine.jl/stable/",
+        canonical = "https://mdouglaswilliams.github.io/Retiform.jl/stable/",
         edit_link = "main",
     ),
     pages = [
@@ -41,6 +41,6 @@ makedocs(
 # Publish to the gh-pages branch. This does nothing except on GitHub Actions, for a push to
 # main (published as dev) or for a version tag.
 deploydocs(
-    repo = "github.com/mdouglaswilliams/RuleEngine.jl.git",
+    repo = "github.com/mdouglaswilliams/Retiform.jl.git",
     devbranch = "main",
 )

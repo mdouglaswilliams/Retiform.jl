@@ -95,7 +95,7 @@ right matches, each by the values of the join's key variables, the variables tha
 sides bind. A match can only join with those that have the same key, so it is compared with
 one set rather than every match on the other side.
 
-Values that [`samevalue`](@ref RuleEngine.samevalue) finds the same are `isequal`, so they
+Values that [`samevalue`](@ref Retiform.samevalue) finds the same are `isequal`, so they
 have the same key. The converse is not true, as for `true` and `1`, so a join must still
 compare the matches. With no key variables, every match has the key `()`.
 

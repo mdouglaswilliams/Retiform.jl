@@ -35,7 +35,7 @@ argument_kinds(pattern::Pattern) = UInt8[isdunderwildcard(item) ? DUNDER_ARGUMEN
 
 Match `pattern` against `fact` under `bindings`. Return the bindings extended with any newly
 bound variables, or `nothing` if there is no match. `kinds` are the pattern's
-[`argument_kinds`](@ref RuleEngine.argument_kinds), which a caller can work out once.
+[`argument_kinds`](@ref Retiform.argument_kinds), which a caller can work out once.
 
 The wildcard `:_` matches any one argument. The wildcard `:__` matches one or more remaining
 arguments, and must come last.

@@ -1,9 +1,9 @@
 # API Reference
 
-Every name that RuleEngine.jl exports, grouped by use.
+Every name that Retiform.jl exports, grouped by use.
 
 ```@docs
-RuleEngine
+Retiform
 ```
 
 ## Rulesets and rules

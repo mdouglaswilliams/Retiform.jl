@@ -70,7 +70,7 @@ network, and its agenda of rule instances.
 - `initial_join::JoinNode`: initial join node for the rule network
 - `rule_nodes::Vector{RuleNode}`: list of rule nodes
 - `agenda::SortedDict{Int64, AgendaQueue}`: agenda of rule instances by priority, highest
-  first. See [`AgendaQueue`](@ref RuleEngine.AgendaQueue).
+  first. See [`AgendaQueue`](@ref Retiform.AgendaQueue).
 - `strategy::Symbol`: agenda ordering strategy (:depth)
 - `when_equal::Symbol`: whether a new rule instance goes `:after` or `:before` those of the
   same priority and sort key (:after)
@@ -87,7 +87,7 @@ network, and its agenda of rule instances.
   a fact is asserted, so they can be undone if the assertion fails, or nothing when they
   are not being logged (nothing)
 - `templates::Dict{Symbol, Template}`: the templates of the activated rulesets, by
-  predicate, which are applied to asserted facts. See [`Template`](@ref RuleEngine.Template).
+  predicate, which are applied to asserted facts. See [`Template`](@ref Retiform.Template).
 
 You should generally use the [`@inference`](@ref) macro to create a new inference.
 """
@@ -243,7 +243,7 @@ end
 Print the contents of `inference` on `io`, which defaults to `stdout`: its working memory,
 agenda, and rule network.
 """
-inference(inference::Inference=active_inference()) = RuleEngine.inference(stdout, inference)
+inference(inference::Inference=active_inference()) = Retiform.inference(stdout, inference)
 
 function inference(io::IO, inference::Inference=active_inference())
     println(io, "Inference:")

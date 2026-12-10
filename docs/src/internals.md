@@ -1,13 +1,13 @@
 # Internals
 
-This page explains how the engine works, for people working on RuleEngine.jl itself. None of
+This page explains how the engine works, for people working on Retiform.jl itself. None of
 the names documented here are exported, and they may change at any time.
 
 ## Source files
 
 | File | Contents |
 |------|----------|
-| `RuleEngine.jl` | The module, its exports, the `greet` banner, and the stop functions |
+| `Retiform.jl` | The module, its exports, the `greet` banner, and the stop functions |
 | `Variable.jl` | Recognizing variables and wildcards |
 | `Factoid.jl` | The `Fact` and `Pattern` types, their equality, hashing, and display |
 | `Assertion.jl` | An `Assertion`: a fact in working memory with its sequence number |
@@ -22,7 +22,7 @@ the names documented here are exported, and they may change at any time.
 
 ## From a rule to a network
 
-`@rule` parses each precondition into a [`RuleEngine.Clause`](@ref), which separates its
+`@rule` parses each precondition into a [`Retiform.Clause`](@ref), which separates its
 pattern into a match pattern and constraints. A constraint that only uses the
 precondition's own variables is a match constraint. One that also uses earlier variables
 is a join constraint. The macro turns each constraint, and the action, into an anonymous
@@ -31,26 +31,26 @@ function in the caller's module, so no code is evaluated with `eval`.
 [`activate`](@ref) adds each rule to the current inference's Rete network, a graph of
 nodes that facts flow through:
 
-- A **match node** ([`RuleEngine.MatchNode`](@ref)) tests each fact with the right predicate
+- A **match node** ([`Retiform.MatchNode`](@ref)) tests each fact with the right predicate
   against one precondition's pattern and match constraints, and keeps those that match.
   Rules with an identical precondition share one match node, unless it has constraints:
   then they only share it if they use the same constraint functions.
-- A **binding join node** ([`RuleEngine.BindingJoinNode`](@ref)) combines each match from
+- A **binding join node** ([`Retiform.BindingJoinNode`](@ref)) combines each match from
   the join node before it, on the left, with each match from its match node, on the right.
   It keeps the combinations in which shared variables have the same value and the join
   constraints hold. The first join node of every rule starts from the inference's initial
   join node, which holds one empty match.
-- An **existential join node** ([`RuleEngine.ExistentialJoinNode`](@ref)) handles `no`
+- An **existential join node** ([`Retiform.ExistentialJoinNode`](@ref)) handles `no`
   and `all`. For each left match, it counts the right matches that join with it, in a
-  [`RuleEngine.Counts`](@ref). It passes the left match on, or withdraws it, as the count
+  [`Retiform.Counts`](@ref). It passes the left match on, or withdraws it, as the count
   crosses zero for `no`, or reaches the number of facts in the match node for `all`.
-- A **rule node** ([`RuleEngine.RuleNode`](@ref)) receives the complete matches for a rule,
-  and puts a [`RuleEngine.RuleInstance`](@ref) for each on the agenda.
+- A **rule node** ([`Retiform.RuleNode`](@ref)) receives the complete matches for a rule,
+  and puts a [`Retiform.RuleInstance`](@ref) for each on the agenda.
 
 Join nodes without join constraints are shared between rules whose preconditions start
 the same way.
 
-Each join node keeps its own copy of its inputs, a [`RuleEngine.JoinMemory`](@ref), with
+Each join node keeps its own copy of its inputs, a [`Retiform.JoinMemory`](@ref), with
 the left matches and the right matches each indexed by the values of the variables both
 sides bind. A new match is only compared with the matches on the other side that have the
 same values, rather than with all of them, so a join on a shared variable takes time in
@@ -100,7 +100,7 @@ again.
 
 [`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
 removes its match from the rule node, and calls the rule's action with the values of its
-variables. Stopping is done by throwing a [`RuleEngine.StopSimulation`](@ref) exception,
+variables. Stopping is done by throwing a [`Retiform.StopSimulation`](@ref) exception,
 which the main loop catches.
 
 The docstrings of the internal names are on two pages: [Internal API:

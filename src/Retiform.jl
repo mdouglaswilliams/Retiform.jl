@@ -11,11 +11,11 @@
 # information.
 
 """
-    RuleEngine
+    Retiform
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 
-RuleEngine is a reimplementation of the [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html)
+Retiform is a reimplementation of the [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html)
 in the Julia programming language. The PLT Scheme Inference Collection implements an
 inference engine that supports both forward-chaining (data-driven) and backward-chaining
 (goal-driven) for developing rule-based systems in PLT Scheme. The inference engine:
@@ -45,7 +45,7 @@ executing rule-based systems:
   - Import
   - Export
 """
-module RuleEngine
+module Retiform
 
 using DataStructures: SortedDict
 using OrderedCollections: OrderedDict, OrderedSet
@@ -71,7 +71,7 @@ include("Network.jl")
 include("Inference.jl")
 include("Control.jl")
 
-"Print the RuleEngine.jl greeting."
+"Print the Retiform.jl greeting."
 function greet()
     printstyled(raw"""
           ____        _      _____             _               _ _ 
@@ -83,7 +83,7 @@ function greet()
 
         A Hybrid Rule-Based Inference Engine and Language in Julia
         """, color=:yellow)
-    printstyled("RuleEngine.jl version $(pkgversion(@__MODULE__))\n", color=:yellow)
+    printstyled("Retiform.jl version $(pkgversion(@__MODULE__))\n", color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)
 end
 
@@ -109,4 +109,4 @@ succeed() = throw(StopSimulation(true))
 to indicate failure."""
 fail() = throw(StopSimulation(false))
 
-end # module RuleEngine
+end # module Retiform

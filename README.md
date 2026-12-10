@@ -1,9 +1,9 @@
-# RuleEngine.jl
+# Retiform.jl
 
-[![CI](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/RuleEngine.jl/actions/workflows/CI.yml)
-[![Docs: stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/stable/)
-[![Docs: dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/)
-[![Version](https://img.shields.io/github/v/tag/mdouglaswilliams/RuleEngine.jl?label=version&sort=semver)](https://github.com/mdouglaswilliams/RuleEngine.jl/tags)
+[![CI](https://github.com/mdouglaswilliams/Retiform.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/mdouglaswilliams/Retiform.jl/actions/workflows/CI.yml)
+[![Docs: stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://mdouglaswilliams.github.io/Retiform.jl/stable/)
+[![Docs: dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/Retiform.jl/dev/)
+[![Version](https://img.shields.io/github/v/tag/mdouglaswilliams/Retiform.jl?label=version&sort=semver)](https://github.com/mdouglaswilliams/Retiform.jl/tags)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
@@ -26,7 +26,7 @@ Version 0.4.0, in early development. The API may change.
 
 ## Installation
 
-RuleEngine.jl is not registered. To try it, clone this repository and, from its folder, run:
+Retiform.jl is not registered. To try it, clone this repository and, from its folder, run:
 
 ```
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -36,7 +36,7 @@ To use it from another project, add it by path:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/RuleEngine")
+Pkg.develop(path="path/to/Retiform")
 ```
 
 It needs Julia 1.10 or later. It's tested on Julia 1.13.
@@ -44,7 +44,7 @@ It needs Julia 1.10 or later. It's tested on Julia 1.13.
 ## Example
 
 ```julia
-using RuleEngine
+using Retiform
 
 rules = Ruleset()
 
@@ -78,10 +78,10 @@ Working Memory: 4 entries
 
 ## Documentation
 
-The [documentation](https://mdouglaswilliams.github.io/RuleEngine.jl/stable/) has a
+The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has a
 tutorial, a reference for the rule language, a walk-through of the examples, the API
 reference, and notes on how the engine works. It describes the latest release; the
-[development version](https://mdouglaswilliams.github.io/RuleEngine.jl/dev/) describes the
+[development version](https://mdouglaswilliams.github.io/Retiform.jl/dev/) describes the
 `main` branch. It is built with
 [Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this
 folder:

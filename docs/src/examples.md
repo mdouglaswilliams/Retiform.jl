@@ -11,12 +11,12 @@ Each example defines a `main` function and only calls it when run as a script, s
 also be loaded with `include` and run with different arguments.
 
 ```@setup examples
-using RuleEngine
+using Retiform
 
 # Load an example into its own module, without running it
 function load_example(file)
     m = Module()
-    Base.include(m, joinpath(pkgdir(RuleEngine), "examples", file))
+    Base.include(m, joinpath(pkgdir(Retiform), "examples", file))
     return m
 end
 ```
@@ -54,9 +54,9 @@ nothing # hide
 The program:
 
 ```@eval
-using Markdown, RuleEngine
+using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
-    read(joinpath(pkgdir(RuleEngine), "examples", "Ancestors.jl"), String)))
+    read(joinpath(pkgdir(Retiform), "examples", "Ancestors.jl"), String)))
 ```
 
 ## Ancestors, with named fields
@@ -75,9 +75,9 @@ and [templates](language.md#Templates), and prints the same output.
 The program:
 
 ```@eval
-using Markdown, RuleEngine
+using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
-    read(joinpath(pkgdir(RuleEngine), "examples", "AncestorsFields.jl"), String)))
+    read(joinpath(pkgdir(Retiform), "examples", "AncestorsFields.jl"), String)))
 ```
 
 ## Towers of Hanoi
@@ -113,9 +113,9 @@ nothing # hide
 The program:
 
 ```@eval
-using Markdown, RuleEngine
+using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
-    read(joinpath(pkgdir(RuleEngine), "examples", "Towers.jl"), String)))
+    read(joinpath(pkgdir(Retiform), "examples", "Towers.jl"), String)))
 ```
 
 ## Fizz Buzz
@@ -147,7 +147,7 @@ print(join(first(split(output, '\n'), 17), '\n'))
 The program:
 
 ```@eval
-using Markdown, RuleEngine
+using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
-    read(joinpath(pkgdir(RuleEngine), "examples", "Fizzbuzz.jl"), String)))
+    read(joinpath(pkgdir(Retiform), "examples", "Fizzbuzz.jl"), String)))
 ```

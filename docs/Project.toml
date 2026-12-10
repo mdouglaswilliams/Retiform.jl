@@ -1,9 +1,9 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
-RuleEngine = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
+Retiform = "ceac7c84-7fe7-4f4d-bdce-48d96e2bf3cd"
 
 [sources]
-RuleEngine = {path = ".."}
+Retiform = {path = ".."}
 
 [compat]
 Documenter = "1"

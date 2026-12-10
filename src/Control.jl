@@ -209,7 +209,7 @@ end
     templated(fact::Fact)::Fact
 
 Return `fact` with the template for its predicate applied, if the current inference has
-one; see [`apply_template`](@ref RuleEngine.apply_template).
+one; see [`apply_template`](@ref Retiform.apply_template).
 """
 function templated(fact::Fact)::Fact
     templates = active_inference().templates
@@ -588,7 +588,7 @@ those already in working memory are unchanged.
 The ruleset's templates apply to the facts asserted from then on. Throw an
 `ArgumentError`, and change nothing, if they do not fit the rules, the initial facts, or
 working memory, or differ from those of a ruleset already activated; see
-[`check_templates`](@ref RuleEngine.check_templates).
+[`check_templates`](@ref Retiform.check_templates).
 
 1. Check that there are no backward rules
 2. Check the ruleset templates, and add them to the inference
@@ -637,7 +637,7 @@ Throw an `ArgumentError` if the templates of `ruleset`, together with those alre
 
 1. A template of the ruleset differs from the inference's template for its predicate
 2. A pattern of a rule of the ruleset, or of a rule already active, does not fit its
-   template; see [`check_pattern`](@ref RuleEngine.check_pattern)
+   template; see [`check_pattern`](@ref Retiform.check_pattern)
 3. A fact in working memory does not fit a template that is new to the inference: it must
    already have every field, as defaults can't be added to it
 4. An initial fact of the ruleset does not fit its template

@@ -3,7 +3,7 @@
 # The same search as Ancestors.jl, with facts that name their fields. The templates declare
 # the fields of each predicate: a parent who isn't known is left out of a fact, and the
 # template gives it the default, nothing.
-using RuleEngine
+using Retiform
 
 ruleset = Ruleset()
 

@@ -19,7 +19,7 @@ shown in, and `defaults` the values of those that have a default. A field withou
 default must be given in every fact.
 
 A template is applied to each fact with its predicate that is asserted after its ruleset
-is activated: see [`apply_template`](@ref RuleEngine.apply_template).
+is activated: see [`apply_template`](@ref Retiform.apply_template).
 """
 struct Template
     predicate::Symbol

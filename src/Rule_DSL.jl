@@ -203,7 +203,7 @@ A clause is the parsed information from a single rule precondition.
   assertion variable
 - `match_constraints::Vector{Expr}`: match constraints
 - `match_functions::Vector{Expr}`: functions implementing match constraints, which take
-  the bindings of a match. See [`constraint_function`](@ref RuleEngine.constraint_function).
+  the bindings of a match. See [`constraint_function`](@ref Retiform.constraint_function).
 - `join_variables::Vector{Symbol}`: the action variables of this and earlier clauses,
   followed by any other match variables of this clause
 - `join_constraints::Vector{Expr}`: join constraints
@@ -242,7 +242,7 @@ A precondition is a compiled rule precondition including constraint functions.
 - `match_functions::Vector{Function}`: the constraint functions for the match node
 - `join_functions::Vector{Function}`: the constraint functions for the join node
 - `argument_kinds::Vector{UInt8}`: the kind of each argument of the match pattern, for
-  [`unify`](@ref RuleEngine.unify)
+  [`unify`](@ref Retiform.unify)
 """
 struct Precondition
     clause::Clause

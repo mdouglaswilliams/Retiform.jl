@@ -1,7 +1,7 @@
 # The Rule Language
 
 ```@meta
-DocTestSetup = :(using RuleEngine)
+DocTestSetup = :(using Retiform)
 ```
 
 ## Facts

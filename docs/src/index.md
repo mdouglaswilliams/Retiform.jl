@@ -1,7 +1,7 @@
-# RuleEngine.jl
+# Retiform.jl
 
 ```@meta
-DocTestSetup = :(using RuleEngine)
+DocTestSetup = :(using Retiform)
 ```
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
@@ -56,7 +56,7 @@ Version 0.4.0, in early development. The API may change.
 
 ## Installation
 
-RuleEngine.jl is not registered. Clone its repository and, from its folder, run:
+Retiform.jl is not registered. Clone its repository and, from its folder, run:
 
 ```
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -66,7 +66,7 @@ To use it from another project, add it by path:
 
 ```julia
 using Pkg
-Pkg.develop(path="path/to/RuleEngine")
+Pkg.develop(path="path/to/Retiform")
 ```
 
 It needs Julia 1.10 or later, and is tested on Julia 1.13.
