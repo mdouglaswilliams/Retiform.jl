@@ -8,3 +8,6 @@ lcov.info
 # Rule network graphs written by graph_network, and renderings of them
 *.dot
 *.dot.pdf
+
+# Except the sources of the documentation's figures
+!/docs/src/figures/*.dot
