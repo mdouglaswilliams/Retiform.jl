@@ -1,9 +1,7 @@
 # Examples
 
-The `examples` folder has five complete programs that use Retiform, which this page walks
-through. It also has `simple_inference.jl`, a proof of concept of forward chaining that
-doesn't use Retiform, which [A Simple Inference Engine](@ref) describes. Run each one from
-the project folder, for example:
+The `examples` folder has five complete programs. Run each one from the project folder,
+for example:
 
 ```
 julia --project=. examples/Fizzbuzz.jl

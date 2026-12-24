@@ -97,9 +97,7 @@ and checks their output.
 
 ## Examples
 
-The [examples](examples) folder has five complete programs that use Retiform, and
-`simple_inference.jl`, a proof of concept of forward chaining that doesn't. Run each one
-from this folder:
+The [examples](examples) folder has five complete programs. Run each one from this folder:
 
 | Example | What it shows | Command |
 |---------|---------------|---------|
@@ -108,7 +106,6 @@ from this folder:
 | [Towers.jl](examples/Towers.jl) | Solves the Towers of Hanoi for 6 rings in 63 moves, using goals and `no`/`all` patterns. Writes `towers.dot`. | `julia --project=. examples/Towers.jl` |
 | [ReactorFields.jl](examples/ReactorFields.jl) | A translation of an OPS5 program that diagnoses nuclear reactor accidents, using fields, templates, `@modify`, and priorities in place of OPS5's LEX strategy. It asks for readings and questions. | `julia --project=. examples/ReactorFields.jl` |
 | [Fizzbuzz.jl](examples/Fizzbuzz.jl) | Counts to 100 with a two-step rule cycle, using the `:complexity` strategy to pick FIZZBUZZ over FIZZ or BUZZ. | `julia --project=. examples/Fizzbuzz.jl` |
-| [simple_inference.jl](examples/simple_inference.jl) | A forward-chaining engine in about 230 lines, without Retiform, running the same ancestors search. An empty name ends it. | `julia examples/simple_inference.jl` |
 
 ## Known limitations
 

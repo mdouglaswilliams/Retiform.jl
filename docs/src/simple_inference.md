@@ -1,6 +1,6 @@
 # A Simple Inference Engine
 
-`examples/simple_inference.jl` is a proof of concept of forward chaining in Julia, in about
+[`simple_inference.jl`](simple_inference.jl) is a proof of concept of forward chaining in Julia, in about
 230 lines. It doesn't use Retiform: it defines its own facts, patterns, matching, and rules,
 and runs a small ancestors program with them. Retiform grew from the same ideas, and many of
 its names, such as `iswildcard`, `isvariable`, `Factoid`, `isfact`, `ispattern`, and
@@ -9,7 +9,7 @@ its names, such as `iswildcard`, `isvariable`, `Factoid`, `isfact`, `ispattern`,
 Run it from the project folder:
 
 ```
-julia examples/simple_inference.jl
+julia docs/src/simple_inference.jl
 ```
 
 ## How it works
@@ -124,5 +124,5 @@ Some consequences of the proof of concept's design show in the program:
 ```@eval
 using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
-    read(joinpath(pkgdir(Retiform), "examples", "simple_inference.jl"), String)))
+    read(joinpath(pkgdir(Retiform), "docs", "src", "simple_inference.jl"), String)))
 ```
