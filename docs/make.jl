@@ -27,6 +27,7 @@ makedocs(
     pages = [
         "Home" => "index.md",
         "Background" => "background.md",
+        "A Simple Inference Engine" => "simple_inference.md",
         "Tutorial" => "tutorial.md",
         "The Rule Language" => "language.md",
         "Examples" => "examples.md",
