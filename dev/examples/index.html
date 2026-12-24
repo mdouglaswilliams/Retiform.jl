@@ -346,10 +346,10 @@ if abspath(PROGRAM_FILE) == @__FILE__
     main()
 end</code></pre><h2 id="Reactor-accident-diagnosis"><a class="docs-heading-anchor" href="#Reactor-accident-diagnosis">Reactor accident diagnosis</a><a id="Reactor-accident-diagnosis-1"></a><a class="docs-heading-anchor-permalink" href="#Reactor-accident-diagnosis" title="Permalink"></a></h2><p><code>examples/ReactorFields.jl</code> is a translation of a sample OPS5 program by Michael Mauldin (1984), based on William R. Nelson&#39;s REACTOR expert system (<em>Proceedings of AAAI</em>, 1982). It asks for readings from a nuclear reactor&#39;s systems, classifies them, diagnoses the accident, and then answers questions about how it reached its diagnosis.</p><p>Its facts have <a href="../language/#Fields">fields</a>, and each OPS5 <code>literalize</code> becomes a <a href="../language/#Templates">template</a> whose defaults of <code>nothing</code> stand for OPS5&#39;s <code>nil</code>:</p><ul><li>A <code>task</code> fact&#39;s <code>goal</code> field moves the program through four phases: <code>input</code>, <code>classify</code>, <code>diagnose</code>, and <code>explain</code>. Every rule matches the task with the goal of its phase, and the rule that ends a phase uses <code>@modify</code> to change the goal.</li><li>In the <code>input</code> phase, <code>get_value</code>, <code>get_trend</code>, and <code>get_status</code> ask for the readings, and <code>@modify</code> records each one in a <code>fact</code>&#39;s <code>raw_value</code>, <code>change</code>, or <code>status</code> field.</li><li>In the <code>classify</code> phase, <code>classify_low</code> and <code>classify_high</code> mark a value low (below 33) or high (above 66), and <code>classify_decreasing</code> and <code>classify_increasing</code> mark a trend that changed by more than 3. Since every fact has a <code>raw_value</code> and a <code>change</code> field, usually <code>nothing</code>, their constraints check for <code>nothing</code> first, as in <code>raw_value=_raw:(!isnothing(_raw) &amp;&amp; _raw &lt; 33)</code>.</li><li>In the <code>diagnose</code> phase, rules 1 to 4 draw conclusions about the systems, and rules 5 to 9 name the accident. Each asserts <code>trace</code> facts that record the facts it used.</li><li>In the <code>explain</code> phase, the program asks for a word. <code>facts</code> prints the traces, and a word such as <code>high</code> or <code>steady</code> prints the readings classified that way.</li></ul><p>OPS5&#39;s LEX strategy ran a rule with more specific conditions before a more general one that matched the same facts. Here, priorities do that: <code>classify_nominal</code> and <code>classify_steady</code> have priority -5, so they only classify the readings that the other rules didn&#39;t, and the rules that end a phase have priority -10, so they run after every other rule of their phase.</p><p>As in the OPS5 program, <code>rule_4</code> tests the value of containment pressure, which only ever has a trend, so it never runs, and neither does <code>rule_7</code>, which depends on it.</p><p>Here it is, with a rising primary coolant system temperature and a low feedwater flow, and the questions <code>facts</code> and <code>low</code>:</p><pre><code class="language-julia hljs">reactor = load_example(&quot;ReactorFields.jl&quot;)
 mktemp() do path, io
-    # An id, hpis status, steam flow, the old and new sg level, pcs temperature, and pcs
-    # pressure, feedwater flow, containment radiation, the old and new containment
-    # pressure, and the questions
-    for line in (&quot;run-1&quot;, &quot;off&quot;, 50, 50, 50, 50, 60, 50, 50, 20, 50, 50, 50,
+    # An id, hpis status, the old and new sg level, pcs temperature, pcs pressure, and
+    # containment pressure, then steam flow, feedwater flow, containment radiation, and
+    # the questions
+    for line in (&quot;run-1&quot;, &quot;off&quot;, 50, 50, 50, 60, 50, 50, 50, 50, 50, 20, 50,
                  &quot;facts&quot;, &quot;low&quot;, &quot;none&quot;)
         println(io, line)
     end
@@ -361,7 +361,7 @@ mktemp() do path, io
     end
 end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">
 Enter id number for this run:
-Enter value for hpis [on, off]: Enter value for steam flow [1..100]: Enter old value for sg level [1..100]: Enter new value for sg level [1..100]: Enter old value for pcs temperature [1..100]: Enter new value for pcs temperature [1..100]: Enter old value for pcs pressure [1..100]: Enter new value for pcs pressure [1..100]: Enter value for feedwater flow [1..100]: Enter value for containment radiation [1..100]: Enter old value for containment pressure [1..100]: Enter new value for containment pressure [1..100]:
+Enter value for hpis [on, off]: Enter old value for sg level [1..100]: Enter new value for sg level [1..100]: Enter old value for pcs temperature [1..100]: Enter new value for pcs temperature [1..100]: Enter old value for pcs pressure [1..100]: Enter new value for pcs pressure [1..100]: Enter old value for containment pressure [1..100]: Enter new value for containment pressure [1..100]: Enter value for steam flow [1..100]: Enter value for feedwater flow [1..100]: Enter value for containment radiation [1..100]:
 Starting classification...
 Rule classify-increasing concludes that pcs temperature is increasing
 Rule classify-low concludes that feedwater flow is low
@@ -456,6 +456,21 @@ function ask_query(prompt)
 end
 
 # ------------------------------------------------------------------------------
+# Facts
+# ------------------------------------------------------------------------------
+
+@facts (reactor_facts, reactor) begin
+    fact(system=containment, name=pressure, trend=unknown)
+    fact(system=containment, name=radiation, value=unknown)
+    fact(system=feedwater, name=flow, value=unknown)
+    fact(system=pcs, name=pressure, trend=unknown)
+    fact(system=pcs, name=temperature, trend=unknown)
+    fact(system=sg, name=level, trend=unknown)
+    fact(system=steam, name=flow, value=unknown)
+    fact(system=hpis, status=unknown)
+end
+
+# ------------------------------------------------------------------------------
 # Input
 # ------------------------------------------------------------------------------
 
@@ -464,16 +479,8 @@ end
   =&gt;
     println()
     id = Symbol(ask(&quot;Enter id number for this run:  &quot;))
-    @posit task(goal=input)
     @posit accident(id=$id)
-    @posit fact(system=containment, name=pressure, trend=unknown)
-    @posit fact(system=containment, name=radiation, value=unknown)
-    @posit fact(system=feedwater, name=flow, value=unknown)
-    @posit fact(system=pcs, name=pressure, trend=unknown)
-    @posit fact(system=pcs, name=temperature, trend=unknown)
-    @posit fact(system=sg, name=level, trend=unknown)
-    @posit fact(system=steam, name=flow, value=unknown)
-    @posit fact(system=hpis, status=unknown)
+    @posit task(goal=input)
     println()
 end
 
@@ -803,4 +810,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     greet()
     main()
 end
-</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../api/">API Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 24 December 2026 16:38">Thursday 24 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../api/">API Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 24 December 2026 16:44">Thursday 24 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
