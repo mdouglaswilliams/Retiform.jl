@@ -26,6 +26,7 @@ makedocs(
     ),
     pages = [
         "Home" => "index.md",
+        "Background" => "background.md",
         "Tutorial" => "tutorial.md",
         "The Rule Language" => "language.md",
         "Examples" => "examples.md",

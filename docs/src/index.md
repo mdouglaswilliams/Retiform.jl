@@ -49,6 +49,8 @@ Version 0.4.0, in early development. The API may change.
 
 ## Where to go next
 
+- [Background](@ref) introduces rule-based inference systems, and forward and backward
+  chaining.
 - The [Tutorial](@ref) builds a small program one step at a time.
 - [The Rule Language](@ref) describes every part of the language.
 - [Examples](@ref) walks through the five example programs.
