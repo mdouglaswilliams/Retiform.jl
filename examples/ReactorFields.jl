@@ -74,6 +74,21 @@ function ask_query(prompt)
 end
 
 # ------------------------------------------------------------------------------
+# Facts
+# ------------------------------------------------------------------------------
+
+@facts (reactor_facts, reactor) begin
+    fact(system=containment, name=pressure, trend=unknown)
+    fact(system=containment, name=radiation, value=unknown)
+    fact(system=feedwater, name=flow, value=unknown)
+    fact(system=pcs, name=pressure, trend=unknown)
+    fact(system=pcs, name=temperature, trend=unknown)
+    fact(system=sg, name=level, trend=unknown)
+    fact(system=steam, name=flow, value=unknown)
+    fact(system=hpis, status=unknown)
+end
+
+# ------------------------------------------------------------------------------
 # Input
 # ------------------------------------------------------------------------------
 
@@ -82,16 +97,8 @@ end
   =>
     println()
     id = Symbol(ask("Enter id number for this run:  "))
-    @posit task(goal=input)
     @posit accident(id=$id)
-    @posit fact(system=containment, name=pressure, trend=unknown)
-    @posit fact(system=containment, name=radiation, value=unknown)
-    @posit fact(system=feedwater, name=flow, value=unknown)
-    @posit fact(system=pcs, name=pressure, trend=unknown)
-    @posit fact(system=pcs, name=temperature, trend=unknown)
-    @posit fact(system=sg, name=level, trend=unknown)
-    @posit fact(system=steam, name=flow, value=unknown)
-    @posit fact(system=hpis, status=unknown)
+    @posit task(goal=input)
     println()
 end
 

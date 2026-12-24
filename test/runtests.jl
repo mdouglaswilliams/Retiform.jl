@@ -1758,12 +1758,12 @@ using Test
                 read(output_path, String)
             end
         end
-        # The readings, in the order the program asks for them: an id, hpis status, steam
-        # flow, the old and new sg level, pcs temperature, and pcs pressure, feedwater flow,
-        # containment radiation, and the old and new containment pressure
+        # The readings, in the order the program asks for them: an id, hpis status, the old
+        # and new sg level, pcs temperature, pcs pressure, and containment pressure, then
+        # steam flow, feedwater flow, and containment radiation
         readings(; hpis="off", steam=50, sg=(50, 50), temperature=(50, 50),
                  pressure=(50, 50), feedwater=50) =
-            ("run", hpis, steam, sg..., temperature..., pressure..., feedwater, 50, 50, 50)
+            ("run", hpis, sg..., temperature..., pressure..., 50, 50, steam, feedwater, 50)
         conclusions(output) = filter(contains(r"^(Rule|No diagnosis)"), split(output, '\n'))
 
         # Loss of feedwater: pcs temperature increasing and feedwater flow low. Then ask
@@ -1792,10 +1792,10 @@ using Test
 
         # Steam generator tube rupture: pcs pressure decreasing with hpis on, and sg level
         # increasing. An answer that isn't on or off, or isn't a number, is asked again.
-        output = run_example("run", "maybe", "on", "lots", 50, 40, 60, 50, 50, 60, 40,
-                             50, 50, 50, 50, "none")
+        output = run_example("run", "maybe", "on", "lots", 40, 60, 50, 50, 60, 40, 50, 50,
+                             50, 50, 50, "none")
         @test count("Enter value for hpis [on, off]: ", output) == 2
-        @test count("Enter value for steam flow [1..100]: ", output) == 2
+        @test count("Enter old value for sg level [1..100]: ", output) == 2
         @test conclusions(output)[end-1:end] == [
             "Rule 1 concludes:    pcs integrity challenged",
             "Rule 8 concludes accident is steam generator tube rupture"]

@@ -192,10 +192,10 @@ the questions `facts` and `low`:
 ```@example examples
 reactor = load_example("ReactorFields.jl")
 mktemp() do path, io
-    # An id, hpis status, steam flow, the old and new sg level, pcs temperature, and pcs
-    # pressure, feedwater flow, containment radiation, the old and new containment
-    # pressure, and the questions
-    for line in ("run-1", "off", 50, 50, 50, 50, 60, 50, 50, 20, 50, 50, 50,
+    # An id, hpis status, the old and new sg level, pcs temperature, pcs pressure, and
+    # containment pressure, then steam flow, feedwater flow, containment radiation, and
+    # the questions
+    for line in ("run-1", "off", 50, 50, 50, 60, 50, 50, 50, 50, 50, 20, 50,
                  "facts", "low", "none")
         println(io, line)
     end
