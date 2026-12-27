@@ -55,24 +55,33 @@ const null_bindings = Bindings()
 # Matches
 
 """
-    Match(assertions, bindings::Bindings)
+    Match(assertions, bindings::Bindings, goal::Union{Goal, Nothing}=nothing)
 
-A sequence of assertions and the bindings that unify them. The assertions are stored as a
-tuple, so a match cannot be modified. Matches are compared and hashed by value.
+A sequence of assertions and the bindings that unify them. The match of a backward rule
+also holds the [`Goal`](@ref Retiform.Goal) it proves, which comes after the assertions; a
+goal match has the goal alone. The assertions are stored as a tuple, so a match cannot be
+modified. Matches are compared and hashed by value.
+
+The goal is kept apart from the assertions so that the tuple's elements all have one type,
+and can be read in place. A tuple whose elements could be assertions or goals would box each
+element read, which slows down every join, forward rules' included.
 """
 struct Match
     assertions::Tuple{Vararg{Assertion}}
     bindings::Bindings
+    goal::Union{Goal, Nothing}
 
-    Match(assertions, bindings::Bindings) = new(Tuple(assertions), bindings)
+    Match(assertions, bindings::Bindings, goal::Union{Goal, Nothing}=nothing) =
+        new(Tuple(assertions), bindings, goal)
 end
 
 # As for facts, isequal must agree with hash. Equal matches have equal assertions, so a
 # match is hashed by its assertions alone, which is much cheaper than hashing its bindings.
 # The bindings of a match follow from its assertions, so matches that differ in them alone
 # are rare, and are still told apart by isequal.
-Base.:(==)(x::Match, y::Match) = x.assertions == y.assertions && x.bindings == y.bindings
-Base.isequal(x::Match, y::Match) = isequal(x.assertions, y.assertions) &&
+Base.:(==)(x::Match, y::Match) =
+    x.assertions == y.assertions && x.goal === y.goal && x.bindings == y.bindings
+Base.isequal(x::Match, y::Match) = isequal(x.assertions, y.assertions) && x.goal === y.goal &&
                                    isequal(x.bindings, y.bindings)
 function Base.hash(x::Match, h::UInt)
     h = hash(Match, h)
@@ -80,12 +89,13 @@ function Base.hash(x::Match, h::UInt)
     for i in eachindex(x.assertions)
         h = hash(x.assertions[i], h)
     end
-    return h
+    return isnothing(x.goal) ? h : hash(x.goal, h)
 end
 
 function Base.show(io::IO, match::Match)
     pairs = ["$variable=>$value($(typeof(value)))" for (variable, value) in match.bindings]
-    print(io, "([$(join(match.assertions, ", "))], {$(join(pairs, ", "))})")
+    elements = isnothing(match.goal) ? match.assertions : (match.assertions..., match.goal)
+    print(io, "([$(join(elements, ", "))], {$(join(pairs, ", "))})")
 end
 
 "The match with no assertions and no bindings."

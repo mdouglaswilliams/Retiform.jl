@@ -10,7 +10,7 @@ the names documented here are exported, and they may change at any time.
 | `Retiform.jl` | The module, its exports, the `greet` banner, and the stop functions |
 | `Variable.jl` | Recognizing variables and wildcards |
 | `Factoid.jl` | The `Fact` and `Pattern` types, their equality, hashing, and display |
-| `Assertion.jl` | An `Assertion`: a fact in working memory with its sequence number |
+| `Assertion.jl` | An `Assertion`: a fact in working memory with its sequence number, and a `Goal`: a pattern posted for backward chaining |
 | `Template.jl` | A `Template`: the fields and defaults of the facts with a predicate, and the checks of facts and patterns against it |
 | `Bindings.jl` | Variable bindings, and the `Match` type that pairs them with assertions |
 | `Counts.jl` | The match counts kept by existential join nodes |
@@ -114,9 +114,11 @@ which the main loop catches.
 
 A backward rule's goal is its first precondition, and it has a match node of its own. Goal
 match nodes are kept in the inference's `goal_index`, not its `match_index`, so facts never
-reach them: they match goals. A goal is held as an [`Assertion`](@ref) with a negative
-sequence number, counting down from -1, of a fact that may have variables, and is kept in
-the inference's goal table, `goals`, under the goal with its variables renamed `_g1`,
+reach them: they match goals. A goal is held as a [`Retiform.Goal`](@ref), a pattern that
+may have variables, with a negative sequence number, counting down from -1, so that it
+never equals an assertion's. A backward rule's matches hold their goal in a field of their
+own, apart from their assertions, so that the assertions stay a tuple of one type, which
+is fast to read. A match shows its goal after its assertions, as `g-1`, `g-2`, and so on. It is kept in the inference's goal table, `goals`, under the goal with its variables renamed `_g1`,
 `_g2`, and so on. A goal already in the table is not posted again.
 
 A goal match node passes a goal on when the goal unifies with its pattern

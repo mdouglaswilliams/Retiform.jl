@@ -89,10 +89,10 @@ network, and its agenda of rule instances.
   predicate, which are applied to asserted facts. See [`Template`](@ref Retiform.Template).
 - `goal_index::Dict{Symbol, Vector{MatchNode}}`: the goal match nodes of backward rules, by
   predicate. Facts never reach them, as they are not in `match_index`.
-- `goals::OrderedDict{Pattern, Assertion}`: the goals posted, by their canonical form (see
-  [`canonical_goal`](@ref Retiform.canonical_goal)). Each is held as an assertion of a
-  fact with the goal's arguments, with a negative sequence number, so that it can flow
-  through the network as a match. Goals last for the rest of the inference.
+- `goals::OrderedDict{Pattern, Goal}`: the goals posted, by their canonical form (see
+  [`canonical_goal`](@ref Retiform.canonical_goal)). Each is held as a
+  [`Goal`](@ref Retiform.Goal), with a negative sequence number, so that it can flow
+  through the network in a match. Goals last for the rest of the inference.
 - `next_goal_seq::Int64`: next goal sequence number, counting down (-1)
 - `pending_goals::Vector{Pattern}`: goals waiting to be sent through the network
 - `backward_agenda::SortedDict{Int64, AgendaQueue}`: the agenda of backward rule
@@ -121,7 +121,7 @@ mutable struct Inference
     agenda_log::Union{Nothing, Vector{AgendaChange}}
     const templates::Dict{Symbol, Template}
     const goal_index::Dict{Symbol, Vector{MatchNode}}
-    const goals::OrderedDict{Pattern, Assertion}
+    const goals::OrderedDict{Pattern, Goal}
     next_goal_seq::Int64
     const pending_goals::Vector{Pattern}
     const backward_agenda::SortedDict{Int64, AgendaQueue, typeof(Base.Order.Reverse)}
@@ -151,7 +151,7 @@ mutable struct Inference
                       nothing,
                       Dict{Symbol, Template}(),
                       Dict{Symbol, Vector{MatchNode}}(),
-                      OrderedDict{Pattern, Assertion}(),
+                      OrderedDict{Pattern, Goal}(),
                       -1,
                       Pattern[],
                       SortedDict{Int64, AgendaQueue}(Base.Order.Reverse),

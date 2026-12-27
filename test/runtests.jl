@@ -184,6 +184,44 @@ using Test
         @test_throws ArgumentError Assertion(1, Fact(:parent, (:_x, :al)))
     end
 
+    @testset "Goals" begin
+        pattern = Pattern(:bad_mood, (:_who,))
+        goal = Retiform.Goal(-3, pattern)
+        @test goal.seq == -3
+        @test goal.pattern == pattern
+        @test string(goal) == "g-3"
+        @test repr("text/plain", goal) == "g-3: bad_mood(_who)"
+        # A goal's sequence number is negative, so it never equals a fact's
+        @test_throws ArgumentError Retiform.Goal(1, pattern)
+        @test_throws ArgumentError Retiform.Goal(0, pattern)
+        # A match keeps its goal apart from its assertions, which stay a tuple of
+        # assertions alone, and shows it after them
+        f1 = Assertion(1, Fact(:p, (1,)))
+        m = Retiform.Match([f1], Retiform.null_bindings, goal)
+        @test fieldtype(Retiform.Match, :assertions) == Tuple{Vararg{Assertion}}
+        @test m.assertions == (f1,) && m.goal === goal
+        @test isnothing(Retiform.Match([f1], Retiform.null_bindings).goal)
+        @test isnothing(Retiform.null_match.goal)
+        @test string(m) == "([f-1, g-3], {})"
+        @test m == Retiform.Match((f1,), Retiform.null_bindings, goal)
+        @test isequal(m, Retiform.Match((f1,), Retiform.null_bindings, goal))
+        @test hash(m) == hash(Retiform.Match((f1,), Retiform.null_bindings, goal))
+        @test m != Retiform.Match([f1], Retiform.null_bindings)
+        @test !isequal(m, Retiform.Match([f1], Retiform.null_bindings))
+        @test m != Retiform.Match([f1], Retiform.null_bindings, Retiform.Goal(-4, pattern))
+        @test length(Set([m, Retiform.Match([f1], Retiform.null_bindings)])) == 2
+        # The keys count the goal after the assertions. A goal match is the right match of a
+        # backward rule's first join, whose left match is the null match.
+        g = Retiform.Match((), Retiform.null_bindings, goal)
+        @test Retiform.right_seq(g) == -3
+        @test Retiform.match_key(g) == [-3]
+        @test Retiform.left_key(g) == Retiform.match_key(Retiform.null_match) == []
+        @test Retiform.right_seq(m) == 1
+        @test Retiform.match_key(m) == [1, -3]
+        @test Retiform.left_key(m) == Retiform.match_key(g) == [-3]
+        @test Retiform.right_seq(Retiform.Match([f1], Retiform.null_bindings)) == 1
+    end
+
     @testset "Bindings" begin
         x = Retiform.extend(Retiform.null_bindings, :_x, 1)
         xy = Retiform.extend(x, :_y, :al)
@@ -1789,8 +1827,10 @@ using Test
             Retiform.post_goal!(Pattern(:bad_mood, (:_someone,)))
             Retiform.send_goals!(inference)
             @test length(inference.goals) == 3
-            # Goals are held with negative sequence numbers
-            @test all(goal.seq < 0 for goal in values(inference.goals))
+            # Goals are held as goals, with negative sequence numbers
+            @test all(goal isa Retiform.Goal && goal.seq < 0 for goal in values(inference.goals))
+            # A goal is not a fact, so it can't be retracted
+            @test_throws MethodError Retiform.retract(first(values(inference.goals)))
         end
 
         # Recursive rules post each goal once, so posting ends, even for a cycle of parents
@@ -2399,6 +2439,8 @@ using Test
             end
         end
         @test contains(output, "+++ goal: bad_mood(alison)")
+        # A rule instance shows the goal it proves as g-<number>
+        @test contains(output, "==> rule_4(0:4): ([f-5, g-1], {_name=>alison(Symbol)})")
         @test contains(output, "\nAlison is in a bad mood.\n")
         @test contains(output, "+++ goal: bad_mood(bob)")
         @test contains(output, "\nBob is not (known to be) in a bad mood.\n")
@@ -2684,6 +2726,7 @@ using Test
             value(v) = v isa Assertion ? v.fact : v
             Dict(node.rule.name =>
                  Set((Set(a.fact for a in m.assertions),
+                      isnothing(m.goal) ? nothing : m.goal.pattern,
                       Set(k => value(v) for (k, v) in m.bindings))
                      for m in node.matches)
                  for node in inference.rule_nodes

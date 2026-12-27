@@ -868,17 +868,16 @@ end
 # ------------------------------------------------------------------------------
 
 """
-    match_goal(match_node::MatchNode, goal::Assertion)
+    match_goal(match_node::MatchNode, goal::Goal)
 
-Match a posted goal, held as an assertion, against the goal of a backward rule, in its goal
-match node, and propagate the match if they agree. The match binds the rule's goal
+Match a posted goal against the goal of a backward rule, in its goal match node, and
+propagate the match if they agree. The match binds the rule's goal
 variables to the goal's constants; see [`unify_goal`](@ref Retiform.unify_goal).
 """
-function match_goal(match_node::MatchNode, goal::Assertion)
-    pattern = Pattern(goal.fact.predicate, goal.fact.arguments)
-    bindings = unify_goal(match_node.precondition.match_pattern, pattern)
+function match_goal(match_node::MatchNode, goal::Goal)
+    bindings = unify_goal(match_node.precondition.match_pattern, goal.pattern)
     isnothing(bindings) && return nothing
-    propagate_match_to_successors(Match((goal,), bindings), match_node)
+    propagate_match_to_successors(Match((), bindings, goal), match_node)
     return nothing
 end
 
@@ -944,13 +943,12 @@ function send_goals!(inference::Inference)
         reprove!(inference, goal)
         key = canonical_goal(goal)
         haskey(inference.goals, key) && continue
-        assertion = Assertion(inference.next_goal_seq, Fact(goal.predicate, goal.arguments),
-                              Val(:goal))
+        posted = Goal(inference.next_goal_seq, goal)
         inference.next_goal_seq -= 1
-        inference.goals[key] = assertion
+        inference.goals[key] = posted
         @inference_trace("+++ goal: $goal")
         for match_node in collect(get(inference.goal_index, goal.predicate, ()))
-            match_goal(match_node, assertion)
+            match_goal(match_node, posted)
         end
     end
     return nothing
@@ -1400,9 +1398,8 @@ end
     unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
 """
 function unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
-    # The node indexes the matches joined from each right match, by its one assertion
-    seq = only(right_match.assertions).seq
-    for joined_match in take_bucket!(target.by_right, seq)
+    # The node indexes the matches joined from each right match, by its one assertion or goal
+    for joined_match in take_bucket!(target.by_right, right_seq(right_match))
         unpropagate_match_to_successors(joined_match, target)
     end
 end
@@ -1572,7 +1569,9 @@ function join_matches(left_match::Match, right_match::Match, join_node::JoinNode
     for func in join_node.join_functions
         check_constraint(func, bindings) || return nothing
     end
-    joined_match = Match(assertions, bindings)
+    # At most one of them has a goal: a backward rule's goal match, or a left match from it
+    goal = isnothing(right_match.goal) ? left_match.goal : right_match.goal
+    joined_match = Match(assertions, bindings, goal)
     return joined_match
 end
 

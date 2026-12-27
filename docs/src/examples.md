@@ -308,8 +308,9 @@ end
 With the trace on, the output shows the goals being posted, `+++ goal:`, as each rule
 needs the next, and then the rules proving them in turn, from `lecturing(alison)` to
 `bad_mood(alison)`. For bob, `bad_mood(bob)` and `overworked(bob)` are posted, but nothing
-proves them: only alison is lecturing, and no one slept badly. A goal's own sequence number is negative, so `f--3` in a rule instance
-is a goal rather than a fact. The rules for the weather and the economy are never wanted,
+proves them: only alison is lecturing, and no one slept badly. A rule instance shows the
+goal it proves as `g-1`, `g-2`, and so on, next to the facts it matched, `f-1`, `f-2`, and
+so on. The rules for the weather and the economy are never wanted,
 so they never run.
 
 ```@example examples
