@@ -174,7 +174,8 @@ A join node for a precondition that binds variables.
 - `by_right::Dict{Int64, OrderedSet{Match}}`: the matches joined from each right match, by
   the sequence number of its assertion, which is the first assertion of a joined match
 - `by_left::Dict{Vector{Int64}, OrderedSet{Match}}`: the matches joined from each left
-  match, by the sequence numbers of its assertions, which are the rest of a joined match's
+  match, by the sequence numbers of its assertions, which are the rest of a joined
+  match's assertions
 - `memory::JoinMemory`: the node's inputs, indexed for joining
 
 The two indexes let a retraction find the matches it removes without searching. Each set

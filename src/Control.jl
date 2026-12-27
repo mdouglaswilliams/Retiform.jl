@@ -102,13 +102,13 @@ Add the assertion to the assertion indexes and match against match nodes.
 At this point, we know that assertion is a new assertion in the current
 inference - because assert(::Fact) would have returned the existing assertion.
 
-1. Trace ">>> f-<sequence?: <fact>"
+1. Trace ">>> f-<sequence>: <fact>"
 2. Add assertion to assertion indexes
 3. Propagate match to match nodes for the predicate, logging the agenda changes
 4. If a constraint threw an error:
-   a. Remove the assertion
-   b. Undo the logged agenda changes, which include those made by removing it
-   c. Throw a ConstraintError
+   - Remove the assertion
+   - Undo the logged agenda changes, which include those made by removing it
+   - Throw a ConstraintError
 
 Removing the assertion leaves the rule network as it was, but not necessarily the agenda:
 a rule instance that was removed and added again would move, and one whose rule has
@@ -157,8 +157,8 @@ inference), and propagate it to the rule network.
 
 1. Apply the template for the fact's predicate, if there is one
 2. If fact is already asserted:
-   a. Trace "=== f-<sequence>: <fact>"
-   b. Return the existing assertion
+   - Trace "=== f-<sequence>: <fact>"
+   - Return the existing assertion
 3. Create a new assertion
 4. Add assertion to indexes and propagate
 
@@ -443,7 +443,7 @@ A match node is only reused if its constraint functions are the same objects, co
 makes its own functions, and they may use local variables with different values.
 
 1. Look for an existing match node. If found:
-   a. Return the existing match node (Bool == true)
+   - Return the existing match node (Bool == true)
 2. Create a new match node
 3. Add new match node to the match node index
 4. Return the new match node (Bool == false)
@@ -494,7 +494,7 @@ rule. The join node's functions take the joined bindings, from which they look u
 variables they use.
 
 1. Look for an existing join node. If found:
-   a. Return the existing join node (Bool == true)
+   - Return the existing join node (Bool == true)
 2. Create a new join node
 3. Return the new join node (Bool == false)
 """
@@ -700,9 +700,9 @@ all along, so a rule sees the facts already in working memory, and a rule activa
 the inference has started still gets the empty match of the initial join node.
 
 1. Process precondition clauses
-   a. Get/create match node, matching a new one against working memory
-   b. Get/create join node
-   c. Link the nodes, and join a new join node's inputs
+   - Get/create match node, matching a new one against working memory
+   - Get/create join node
+   - Link the nodes, and join a new join node's inputs
 2. Create rule node, link it to previous join node, and add its matches
 3. Return nothing
 """
@@ -835,8 +835,8 @@ or nonmatch through the rule network.
 
 1. Decrement match count - used for existential processing
 2. Search for assertion in match node matches, if found:
-   a. Unpropagate match to successors
-   b. Return nothing
+   - Unpropagate match to successors
+   - Return nothing
 5. Unpropagate nonmatch to successors
 """
 function unmatch(match_node::MatchNode, assertion::Assertion)
@@ -904,9 +904,9 @@ end
 Propagate a right match from a match node to a binding join node.
 
 1. Iterate over all join node left matches (from left join node):
-   a. Join left and right matches
-   b. Do nothing if no join
-   c. Propagate joined match to successors
+   - Join left and right matches
+   - Do nothing if no join
+   - Propagate joined match to successors
 """
 function propagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
     # The match node has already added the right match to the target's memory
@@ -930,9 +930,9 @@ Propagate a match from a match node to an existential join node.
 
 1. Get match count from the match node, which went up by 1
 2. Iterate over all join node left matches (from left join node):
-   a. Join left and right matches
-   b. Update the left match count, which either stays the same or goes up by 1)
-   c. Process the existential
+   - Join left and right matches
+   - Update the left match count, which either stays the same or goes up by 1
+   - Process the existential
 
 Existential processing in a join node is based on the inferred change in join
 count for the joined match as shown in the following table. Note that it is the
@@ -963,7 +963,7 @@ function propagate_match(right_match::Match, source::MatchNode, target::Existent
     for left_match in existential_candidates(target, right_match)
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
-        # Update the left match count, which either stays the same or goes up by 1)
+        # Update the left match count, which either stays the same or goes up by 1
         if !isnothing(joined_match)
             increment!(target.counts, left_match)
         end
@@ -1146,8 +1146,8 @@ Propagate a nonmatch from a match node to an ExistentialJoinNode join node.
 
 1. Get match count from the match node, which went up by 1
 2. Iterate over all join node left matches (from left join node):
-   a. Get the join count for the left match, which did not change
-   b. Process the existential
+   - Get the join count for the left match, which did not change
+   - Process the existential
 
 Existential processing in a join node is based on the inferred change in join
 count for the joined match as shown in the following table. Note that it is the
@@ -1479,8 +1479,8 @@ Remove the instance of the rule node's rule for the given match from the agenda.
 
 1. Find the rule instance, which the rule node records
 2. If not found:
-   a. Log "agenda_remove!: No matching rule instance on agenda" rule.name match
-   b. Return nothing
+   - Log "agenda_remove!: No matching rule instance on agenda" rule.name match
+   - Return nothing
 3. Trace "<== <rule instance>"
 4. Delete the rule instance
 """
