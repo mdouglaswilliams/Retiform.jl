@@ -1036,6 +1036,37 @@ using Test
             @test occursin("R2: first", dot)
         end
 
+        # An edge that more than one rule uses shows how many, from an existential join
+        # node as from a binding join node
+        shared = Retiform.Ruleset(:shared)
+        Retiform.@rule (a, shared) begin
+            no(p(__))
+            q(_x)
+            =>
+            nothing
+        end
+        Retiform.@rule (b, shared) begin
+            no(p(__))
+            q(_x)
+            =>
+            nothing
+        end
+        Retiform.@inference begin
+            Retiform.activate(shared)
+            dot = mktemp() do path, io
+                close(io)
+                Retiform.graph_network(path)
+                read(path, String)
+            end
+            id(label) = match(Regex("(node\\d+) \\[(?:shape=\\w+, )?label=\"" *
+                                    replace(label, "(" => "\\(", ")" => "\\)") * "\""),
+                              dot)[1]
+            edge(from, to) = match(Regex(id(from) * " -> " * id(to) * "(.*)"), dot)[1]
+            @test edge("J1: join", "J2: join (no)") == " [label = \"2\"]"
+            @test edge("J2: join (no)", "J3: join") == " [label = \"2\"]"
+            @test edge("J3: join", "R1: a") == ""
+        end
+
         # Defining a rule again replaces it and keeps its position in the ruleset
         Retiform.@rule (second, rules) begin
             p(_x)

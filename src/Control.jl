@@ -1872,14 +1872,7 @@ function graph_join_node(f, join_node::BindingJoinNode, successor_node::Abstract
         end
         println(f, "  node$id [label=$(dot_label(lines...))];")
     end
-    if (id, objectid(successor_node)) ∉ edge_table
-        if join_node.edge_weights[successor_node] == 1
-             println(f, "  node$id -> node$(objectid(successor_node))")
-        else
-            println(f, "  node$id -> node$(objectid(successor_node)) [label = \"$(join_node.edge_weights[successor_node])\"]")
-        end
-        push!(edge_table, (id, objectid(successor_node)))
-    end
+    graph_join_edge(f, join_node, successor_node, edge_table)
     if !isnothing(join_node.left)
         graph_join_node(f, join_node.left, join_node, node_table, edge_table)
     end
@@ -1901,10 +1894,7 @@ function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::Abst
         end
         println(f, "  node$id [label=$(dot_label(lines...))];")
     end
-    if (id, objectid(successor_node)) ∉ edge_table
-        println(f, "  node$id -> node$(objectid(successor_node))")
-        push!(edge_table, (id, objectid(successor_node)))
-    end
+    graph_join_edge(f, join_node, successor_node, edge_table)
     if !isnothing(join_node.left)
         graph_join_node(f, join_node.left, join_node, node_table, edge_table)
     end
@@ -1912,6 +1902,21 @@ function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::Abst
         graph_match_node(f, join_node.right, join_node, node_table, edge_table)
     end
     push!(node_table, id)
+end
+
+"""
+Generate dot input for the edge from a join node to a successor, unless it has been
+generated already. An edge that more than one rule uses is labeled with how many.
+"""
+function graph_join_edge(f, join_node::JoinNode, successor_node::AbstractNode,
+                         edge_table::Set{Tuple{UInt64, UInt64}})
+    edge = (objectid(join_node), objectid(successor_node))
+    edge ∈ edge_table && return nothing
+    weight = join_node.edge_weights[successor_node]
+    label = weight == 1 ? "" : " [label = \"$weight\"]"
+    println(f, "  node$(edge[1]) -> node$(edge[2])$label")
+    push!(edge_table, edge)
+    return nothing
 end
 
 "Generate dot input for a match node."
