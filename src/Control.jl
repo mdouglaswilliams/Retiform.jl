@@ -265,6 +265,71 @@ macro posit(clause)
 end
 
 """
+    @check(pattern)
+
+Prove `pattern` with the backward rules of the current inference, and return the bindings
+of each distinct answer, as for [`check`](@ref). The pattern is a constant, as in a rule:
+symbols are not evaluated, and `_x` is a pattern variable. Its arguments or fields can't
+have constraints, and it can't be existential or bind a variable to its fact.
+
+```julia
+@check bad_mood(alison)  # [Bindings()] if alison is in a bad mood, and [] otherwise
+@check bad_mood(_who)    # the bindings of _who for each person in a bad mood
+```
+"""
+macro check(expr)
+    clause = parse_clause(expr, false, Symbol[])
+    isnothing(clause.existential) && isnothing(clause.variable) &&
+        isempty(clause.match_constraints) && isempty(clause.join_constraints) ||
+        throw(ArgumentError("@check needs a pattern without constraints, an existential, " *
+                            "or a fact variable, given $expr"))
+    return :(check($(clause.match_pattern)))
+end
+
+"""
+    check(pattern::Pattern, inference::Inference=active_inference())::Vector{Bindings}
+
+Prove `pattern` and return the bindings of each distinct answer, in the order in which the
+facts that give them were asserted: `[null_bindings]` if a pattern without variables is
+true, and an empty vector if nothing matches.
+
+1. Start the inference, if it hasn't started, as [`start_inference`](@ref) does
+2. Post the pattern as a goal, unless it is already posted (goals last for the rest of the
+   inference)
+3. Run backward rule instances until there are none. Forward rule instances wait for
+   the next [`start_inference`](@ref)
+4. Return the distinct bindings of the pattern over working memory, as every fact proved
+   is asserted
+
+Throw an `ArgumentError` if called from a rule action.
+"""
+function check(pattern::Pattern, inference::Inference=active_inference())::Vector{Bindings}
+    inference.running && throw(ArgumentError("@check can't be used inside a rule action"))
+    @inference inference begin
+        begin_inference!(inference)
+        post_goal!(pattern)
+        send_goals!(inference)
+        throw_constraint_error("while posting the goal $pattern")
+        inference.running = true
+        try
+            while true
+                rule_instance = next_instance(inference; backward_only=true)
+                isnothing(rule_instance) && break
+                run_instance!(inference, rule_instance)
+            end
+        finally
+            inference.running = false
+        end
+        answers = Bindings[]
+        for assertion in values(inference.working_memory)
+            bindings = unify(pattern, assertion.fact)
+            isnothing(bindings) || bindings in answers || push!(answers, bindings)
+        end
+        return answers
+    end
+end
+
+"""
     posit_arguments(clause)
 
 Return the quoted predicate and the argument expressions of a fact clause for `assert`, as
@@ -1682,6 +1747,21 @@ function reprove!(inference::Inference, fact::Fact)
 end
 
 """
+    begin_inference!(inference::Inference)
+
+Propagate a null match from the initial join node, and post the goals that come of it,
+unless an earlier call has already done so.
+"""
+function begin_inference!(inference::Inference)
+    if isempty(inference.initial_join.matches)
+        propagate_match_to_successors(null_match, inference.initial_join)
+        send_goals!(inference)
+        throw_constraint_error("while starting the inference")
+    end
+    return nothing
+end
+
+"""
     start_inference(inference::Inference=active_inference(); iterations=nothing)
 
 Execute the main loop for `inference`, which is the current inference while it runs. Rule
@@ -1696,13 +1776,7 @@ thrown to the caller.
 function start_inference(inference::Inference=active_inference(); iterations=nothing)
     @inference inference begin
         @inference_trace("--- Start Inference ---")
-        # Propagate a null match from the initial join node, unless an earlier call has
-        # already done so
-        if isempty(inference.initial_join.matches)
-            propagate_match_to_successors(null_match, inference.initial_join)
-            send_goals!(inference)
-            throw_constraint_error("while starting the inference")
-        end
+        begin_inference!(inference)
         # Main loop
         running = inference.running
         inference.running = true

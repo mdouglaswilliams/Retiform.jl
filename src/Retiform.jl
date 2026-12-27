@@ -82,7 +82,7 @@ export Assertion
 export Ruleset, @rule, @facts, @template
 export Inference, @inference, current_inference, active_inference
 export set_inference_strategy!, wm
-export @posit, @replace, @modify, retract, activate, start_inference, graph_network
+export @posit, @replace, @modify, @check, check, retract, activate, start_inference, graph_network
 export greet, stop_simulation, succeed, fail, ConstraintError
 
 include("Variable.jl")

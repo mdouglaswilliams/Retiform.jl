@@ -1939,6 +1939,151 @@ using Test
             @test !any(a.fact.predicate === :marking_practicals
                        for a in values(inference.working_memory))
         end
+
+        # @check proves a goal and returns the bindings of each distinct answer
+        bind(pairs...) = foldl((b, (v, x)) -> Retiform.extend(b, v, x), pairs;
+                               init=Retiform.null_bindings)
+        function check_rules()
+            rules = simple_goal_rules(Any[])
+            Retiform.@rule (rule_6, rules) begin
+                weather(cold)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_7, rules) begin
+                economy(bad)
+                <=
+                year(2023)
+            end
+            return rules
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(check_rules())
+            # It works before the inference has started, and asking again gives the same
+            @test Retiform.@check(bad_mood(alison)) == [Retiform.null_bindings]
+            @test Retiform.@check(bad_mood(alison)) == [Retiform.null_bindings]
+            @test Retiform.@check(bad_mood(_who)) == [bind(:_who => :alison)]
+            @test Retiform.@check(bad_mood(bob)) == Retiform.Bindings[]
+            @test Retiform.@check(weather(cold)) == [Retiform.null_bindings]
+            @test Retiform.@check(economy(bad)) == [Retiform.null_bindings]
+            @test !inference.running
+            # Goals last: a fact asserted later still proves the goal
+            Retiform.@posit slept_badly(bob)
+            Retiform.start_inference()
+            @test haskey(inference.assertion_index, Retiform.Fact(:bad_mood, (:bob,)))
+            @test Retiform.check(Pattern(:bad_mood, (:_who,))) ==
+                  [bind(:_who => :alison), bind(:_who => :bob)]
+        end
+
+        # @check can't be used inside a rule action
+        rules = Retiform.Ruleset(:inside)
+        Retiform.@rule (checks, rules) begin
+            m(_x)
+            =>
+            Retiform.@check g(1)
+        end
+        Retiform.@facts (initial, rules) begin
+            m(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test_throws ArgumentError("@check can't be used inside a rule action") Retiform.start_inference()
+        end
+
+        # A recursive query ends, with each ancestor once
+        rules = Retiform.Ruleset(:ancestry)
+        Retiform.@rule (mother, rules) begin
+            ancestor(_x, _m)
+            <=
+            parents(_x, _m, _)
+        end
+        Retiform.@rule (father, rules) begin
+            ancestor(_x, _f)
+            <=
+            parents(_x, _, _f)
+        end
+        Retiform.@rule (mothers_ancestor, rules) begin
+            ancestor(_x, _a)
+            <=
+            parents(_x, _m, _)
+            ancestor(_m, _a)
+        end
+        Retiform.@rule (fathers_ancestor, rules) begin
+            ancestor(_x, _a)
+            <=
+            parents(_x, _, _f)
+            ancestor(_f, _a)
+        end
+        Retiform.@facts (initial, rules) begin
+            parents(jeremy, jenny, steven)
+            parents(steven, loree, john)
+            parents(loree, mary, jason)
+            parents(jason, loree, john)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            answers = Retiform.@check ancestor(steven, _a)
+            @test allunique(answers)
+            @test Set(answers) == Set(bind(:_a => a) for a in (:loree, :john, :mary, :jason))
+        end
+
+        # A proved fact that is retracted is proved again when asked
+        rules = Retiform.Ruleset(:reprove)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+        end
+        Retiform.@facts (initial, rules) begin
+            m(a)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            @test Retiform.@check(g(a)) == [Retiform.null_bindings]
+            Retiform.retract(inference.assertion_index[Retiform.Fact(:g, (:a,))])
+            @test Retiform.@check(g(a)) == [Retiform.null_bindings]
+        end
+
+        # A repeated variable only matches equal arguments
+        rules = Retiform.Ruleset(:repeated)
+        Retiform.@facts (initial, rules) begin
+            p(1, 1)
+            p(1, 2)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test Retiform.@check(p(_x, _x)) == [bind(:_x => 1)]
+        end
+
+        # A query by fields, for facts made from a template
+        rules = Retiform.Ruleset(:fields)
+        Retiform.@template rules person(name, age=0)
+        Retiform.@facts (initial, rules) begin
+            person(name=bob)
+            person(name=al, age=3)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test Retiform.@check(person(name=_n)) == [bind(:_n => :bob), bind(:_n => :al)]
+        end
+
+        # A query is a plain pattern
+        function check_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+            return nothing
+        end
+        @test check_error(:(Retiform.@check p(_x > 1))) isa ArgumentError
+        @test check_error(:(Retiform.@check no(p(_x)))) isa ArgumentError
+        @test check_error(:(Retiform.@check _f = p(_x))) isa ArgumentError
     end
 
     @testset "Templates" begin
