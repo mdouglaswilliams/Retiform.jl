@@ -20,6 +20,10 @@ permissions:
 jobs:
   test:
     name: Test, Julia ${{ matrix.version }}, ${{ matrix.os }}
+    # julia-actions/cache deletes the job's older caches, which needs actions: write
+    permissions:
+      actions: write
+      contents: read
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -52,8 +56,10 @@ jobs:
 
   docs:
     name: Documentation
-    # To publish the documentation to the gh-pages branch, and mark the commit with its status
+    # To publish the documentation to the gh-pages branch, mark the commit with its status,
+    # and let julia-actions/cache delete the job's older caches
     permissions:
+      actions: write
       contents: write
       statuses: write
     runs-on: ubuntu-latest
