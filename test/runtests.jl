@@ -2527,6 +2527,20 @@ using Test
                 =>
                 nothing
             end
+            # Backward chaining: the forward rule posts goals for g, which the backward rule
+            # proves when a query runs it
+            Retiform.@rule (proves_g, rules) begin
+                g(_x)
+                <=
+                p(_x)
+                q(_x, _)
+            end
+            Retiform.@rule (wants_g, rules) begin
+                p(_x)
+                any(g(_x))
+                =>
+                nothing
+            end
             return rules
         end
 
@@ -2537,7 +2551,25 @@ using Test
                  Set((Set(a.fact for a in m.assertions),
                       Set(k => value(v) for (k, v) in m.bindings))
                      for m in node.matches)
-                 for node in inference.rule_nodes)
+                 for node in inference.rule_nodes
+                 # Its matches depend on the goals posted, and so on history
+                 if node.rule.direction !== :backward)
+        end
+
+        # Return whether every match of a backward rule is either on the agenda or has proved
+        # its fact, which is in working memory
+        function proved_consistent(inference)
+            all(inference.rule_nodes) do node
+                node.rule.direction === :backward || return true
+                goal = node.rule.preconditions[1].match_pattern
+                all(node.join_node.matches) do m
+                    fact = (pattern -> Fact(pattern.predicate, pattern.arguments))(
+                        Retiform.substitute(goal, m.bindings))
+                    m in node.matches ||
+                        haskey(inference.assertion_index, fact) &&
+                        m in get(node.spent, fact, Retiform.Match[])
+                end
+            end
         end
 
         function random_fact(rng)
@@ -2548,7 +2580,8 @@ using Test
                      Fact(:b, (value(),))
         end
 
-        # Return whether the inference is consistent, and the number of constraint errors
+        # Return whether the inference is consistent, the number of constraint errors, and
+        # the number of facts proved
         function trial(seed; steps=60)
             rng = Random.Xoshiro(seed)
             rules = consistency_rules()
@@ -2567,7 +2600,11 @@ using Test
                 for step in 0:steps
                     step == activate_at && catch_constraint_error(() -> Retiform.activate(rules))
                     step == start_at && Retiform.start_inference(iterations=0)
-                    if rand(rng) < 0.65 || isempty(inference.working_memory)
+                    if rand(rng) < 0.1
+                        # A query, which runs backward rule instances only
+                        query = Pattern(:g, (rand(rng) < 0.5 ? :_x : rand(rng, -1:3),))
+                        catch_constraint_error(() -> Retiform.check(query))
+                    elseif rand(rng) < 0.65 || isempty(inference.working_memory)
                         catch_constraint_error(() -> Retiform.assert(random_fact(rng)))
                     else
                         Retiform.retract(rand(rng, collect(values(inference.working_memory))))
@@ -2586,13 +2623,15 @@ using Test
             # The agenda holds an instance for each match of each rule node, which the rule
             # node records
             agenda_consistent = all(inference.rule_nodes) do node
-                instances = (i for queue in values(inference.agenda) for i in queue)
+                agenda = Retiform.agenda_for(inference, node.rule)
+                instances = (i for queue in values(agenda) for i in queue)
                 Set(i.match for i in instances if i.rule_node === node) ==
                     Set(node.matches) == Set(keys(node.instances))
             end
             return rule_matches(inference) == rule_matches(fresh) && agenda_consistent &&
-                   indexes_consistent(inference),
-                   errors
+                   indexes_consistent(inference) && proved_consistent(inference),
+                   errors,
+                   count(a -> a.fact.predicate === :g, values(inference.working_memory))
         end
 
         # Return whether every node's indexes hold exactly its matches
@@ -2600,7 +2639,8 @@ using Test
             indexed(index) = [m for bucket in values(index) for m in bucket]
             same(index, node) = (all(!isempty, values(index)) &&
                                  sort(string.(indexed(index))) == sort(string.(node.matches)))
-            match_nodes = reduce(vcat, collect(values(inference.match_index)); init=[])
+            match_nodes = reduce(vcat, [collect(values(inference.match_index));
+                                        collect(values(inference.goal_index))]; init=[])
             join_nodes = Set{Retiform.JoinNode}()
             pending = Any[inference.initial_join]
             while !isempty(pending)
@@ -2630,8 +2670,9 @@ using Test
         end
 
         results = [trial(seed) for seed in 1:500]
-        @test isempty([seed for (seed, (consistent, _)) in enumerate(results)
+        @test isempty([seed for (seed, (consistent, _, _)) in enumerate(results)
                        if !consistent])
-        @test sum(last, results) > 0 # failed assertions were undone
+        @test sum(r -> r[2], results) > 0 # failed assertions were undone
+        @test sum(r -> r[3], results) > 0 # queries proved facts
     end
 end
