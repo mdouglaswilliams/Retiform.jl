@@ -43,7 +43,13 @@ extend_unchecked(bindings::Bindings, variable::Symbol, value) =
     # This constructor is not documented by Base, so it is only used here.
     Base.ImmutableDict(bindings, variable => value)
 
-"The empty bindings."
+"""
+    null_bindings
+
+The empty bindings. A query without variables that is true, such as
+`@check bad_mood(alison)`, returns `[null_bindings]`, and one that isn't proved returns an
+empty vector.
+"""
 const null_bindings = Bindings()
 
 # Matches

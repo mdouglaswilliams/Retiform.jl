@@ -30,6 +30,7 @@ graph_network
 ```@docs
 @check
 check
+null_bindings
 ```
 
 ## Rule actions

@@ -2188,6 +2188,10 @@ using Test
             @test !inference.running
         end
 
+        # null_bindings is exported, to compare with the answer to a query without variables
+        @test :null_bindings in names(Retiform)
+        @test null_bindings == Retiform.Bindings()
+
         # A query is checked against the predicate's template
         rules = Retiform.Ruleset(:query_template)
         Retiform.@template rules person(name, age=0)
@@ -2395,7 +2399,9 @@ using Test
             end
         end
         @test contains(output, "+++ goal: bad_mood(alison)")
-        @test contains(output, "@check bad_mood(alison) = true\n")
+        @test contains(output, "\nAlison is in a bad mood")
+        @test contains(output, "+++ goal: bad_mood(bob)")
+        @test contains(output, "\nBob is not (known to be) in a bad mood.\n")
         @test isnothing(Retiform.current_inference)
     end
 

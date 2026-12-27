@@ -61,13 +61,26 @@ end
 
 function main()
     @inference begin
-        activate(ruleset)
         active_inference().trace = true
+        activate(ruleset)
         graph_network("simple_goal_test.dot", title="Simple Goal Test Rule Network")
         # Prove that alison is in a bad mood. The result has the bindings of each answer,
         # and is empty if there is none.
         let result = @check bad_mood(alison)
-            println("@check bad_mood(alison) = $(isempty(result) ? "false" : "true")")
+            println("@check bad_mood(alison) = $result")
+            if !isempty(result)
+                println("Alison is in a bad mood,")
+            else
+                println("Alison is not (known to be) in a bad mood.")
+            end
+        end
+        let result = @check bad_mood(bob)
+            println("@check bad_mood(bob) = $result")
+            if !isempty(result)
+                println("Bob is in a bad mood,")
+            else
+                println("Bob is not (known to be) in a bad mood.")
+            end
         end
     end
 end
