@@ -24,7 +24,7 @@ GraphViz's `dot` program turns the file into a picture, such as a PNG file named
 dot -Tpng -O rules.dot
 ```
 
-This page shows the networks of three of the [examples](examples.md) and explains how to
+This page shows the networks of four of the [examples](examples.md) and explains how to
 read them. [Internals](@ref) describes how the network works in more detail.
 
 ## Reading a graph
@@ -36,6 +36,8 @@ Each node is numbered in the order it was created, with a letter for its kind:
 | Match node, `M` | box | Tests each fact with its predicate against the pattern of one precondition, and keeps the facts that match. Its label shows the pattern, with `_v =` in front if the rule binds the fact to a variable, and any match constraints on the lines below. |
 | Join node, `J` | oval | Combines each match from the join node before it with each fact from its match node, and keeps the combinations in which variables they share have the same values. Any join constraints are on the lines below. `(no)`, `(any)`, `(all)`, or `(notall)` marks a join node for an existential precondition, with `(no)` for `notany` too. |
 | Rule node, `R` | pentagon, pointing down | Receives the complete matches for a rule, and puts a rule instance for each on the agenda. |
+| Goal match node, `M` | hexagon | Matches the goals wanted, rather than facts, against the goal of a backward rule. |
+| Backward rule node, `R` | pentagon, pointing up | Receives the complete matches for a backward rule, whose instances prove its goal. |
 
 A few things are the same in every graph:
 
@@ -103,3 +105,22 @@ The network of `examples/Towers.jl`:
   peg.
 - In `rule_4`, every constraint uses variables from earlier preconditions, so they are all
   join constraints, in `J10`, `J11`, and `J12`.
+
+## Simple Goal Test
+
+The network of `examples/Simple_Goal_Test.jl`, whose rules are all [backward
+rules](@ref "Backward rules"):
+
+![The Simple Goal Test rule network. Each of the seven backward rules starts from J1 with a join on a hexagonal goal match node, and ends in an upward-pointing rule node. R1, rule_1, joins M1, the goal overworked(_name), in J2, then M2, lecturing(_name), in J3, and M3, marking_practicals(_name), in J4. R2, rule_2, joins the goal M4, lecturing(alison), in J5 and M5, month(february), in J6. R3, rule_3, joins the goal M6, marking_practicals(_name), in J7 and M5 in J8. R6, rule_6, joins the goal M10, weather(cold), in J12 and M5 in J13. R4, rule_4, and R5, rule_5, share J9, which joins J1 with the goal M7, bad_mood(_name), on an edge labeled 2. R4 continues through J10 with M8, overworked(_name), and R5 through J11 with M9, slept_badly(_name). R7, rule_7, joins the goal M11, economy(bad), in J14 and M12, year(2023), in J15.](figures/simple_goal_test.dot.png)
+
+- Each rule's first join is with a goal match node, a hexagon. A goal match node is passed
+  goals rather than facts, so a rule's preconditions only start matching when its goal is
+  wanted.
+- `overworked(_name)` has two match nodes. `M1` is `rule_1`'s goal, which matches goals.
+  `M8` is `rule_4`'s precondition, which matches facts, and is where a goal for
+  `overworked` comes from: when `rule_4` has a match up to `J10`, it wants
+  `overworked(_name)` proved.
+- `rule_4` and `rule_5` have the same goal, `bad_mood(_name)`, so they share `M7` and
+  `J9`, and either can prove it.
+- `rule_2`, `rule_3`, and `rule_6` all test `month(february)`, so they share `M5`. Their
+  goals are different, so the joins before it are not shared.
