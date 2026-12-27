@@ -84,7 +84,7 @@ implied.
 Consider a simple ancestry inference system. Each assertion in working memory is a
 `parents` fact of the form `parents(<name>, <mother>, <father>)`. This predicate format is
 positional and the order of the predicate arguments is important and can be read as
-"\<mother\> and \<father\> are the parents of \<name\>". Note that an alternative
+"`<mother>` and `<father>` are the parents of `<name>`". Note that an alternative
 named arguments form `parents(name=<name>, mother=<mother>, father=<father>)`, where the
 order of the arguments is not important, could also have been used. Here is an example
 ancestry working memory.
@@ -99,14 +99,14 @@ parents(michael, josie, doug)
 
 Here is a graphical representation of the ancestry data.
 
-![alt text](figures/ancestry.dot.png)
+![A family tree, with arrows from parents to children: bertie and margaret are the parents of milton, della and william of gloria, milton and gloria of doug, and doug and josie of michael.](figures/ancestry.dot.png)
 
 ### Rules
 
 Next we define a small set of rules to infer ancestry based on the `parents` facts stored
 in working memory. This ancestry is asserted in working memory as `ancestor` facts of the
-form `ancestor(<name>, <ancestor>)` and can be read as "\<ancestor\> is an ancestor of
-\<name\>".
+form `ancestor(<name>, <ancestor>)` and can be read as "`<ancestor>` is an ancestor of
+`<name>`".
 
 There are three rules in this sample rule set.
 
