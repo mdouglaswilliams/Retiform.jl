@@ -80,8 +80,8 @@ The network of `examples/Fizzbuzz.jl`:
   only shared by rules that use the same constraint functions. Its two `number`
   preconditions use the same variable, `_n`, so `J6` only keeps a number that passes both
   tests.
-- `terminate`'s pattern, `number(100)`, tests a constant, so `M9` only keeps the number
-  100.
+- `terminate`'s pattern, `number(100)`, tests a constant, so `M9` only keeps the
+  number 100.
 
 ## Towers of Hanoi
 
