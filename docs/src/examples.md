@@ -298,7 +298,7 @@ the pattern is proved, and an empty vector when it isn't:
 let result = @check bad_mood(alison)
     println("@check bad_mood(alison) = $result")
     if !isempty(result)
-        println("Alison is in a bad mood,")
+        println("Alison is in a bad mood.")
     else
         println("Alison is not (known to be) in a bad mood.")
     end

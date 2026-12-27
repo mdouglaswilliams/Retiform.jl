@@ -69,7 +69,7 @@ function main()
         let result = @check bad_mood(alison)
             println("@check bad_mood(alison) = $result")
             if !isempty(result)
-                println("Alison is in a bad mood,")
+                println("Alison is in a bad mood.")
             else
                 println("Alison is not (known to be) in a bad mood.")
             end
@@ -77,7 +77,7 @@ function main()
         let result = @check bad_mood(bob)
             println("@check bad_mood(bob) = $result")
             if !isempty(result)
-                println("Bob is in a bad mood,")
+                println("Bob is in a bad mood.")
             else
                 println("Bob is not (known to be) in a bad mood.")
             end

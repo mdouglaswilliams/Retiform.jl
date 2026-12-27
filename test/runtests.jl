@@ -2399,7 +2399,7 @@ using Test
             end
         end
         @test contains(output, "+++ goal: bad_mood(alison)")
-        @test contains(output, "\nAlison is in a bad mood")
+        @test contains(output, "\nAlison is in a bad mood.\n")
         @test contains(output, "+++ goal: bad_mood(bob)")
         @test contains(output, "\nBob is not (known to be) in a bad mood.\n")
         @test isnothing(Retiform.current_inference)
