@@ -21,7 +21,59 @@ john is an ancestor via steven
 jason is an ancestor via loree
 mary_elizabeth is an ancestor via jessica
 homer is an ancestor via jessica
-stephanie is an ancestor via homer</code></pre><p>The program:</p><pre><code class="language-julia hljs"># Ancestor Production System
+stephanie is an ancestor via homer</code></pre><p>Tracing shows how the rules work together. Here is the same program with <code>trace</code> set to <code>true</code>, entering <code>steven</code>, whose part of the tree is smaller:</p><pre><code class="language-julia hljs">mktemp() do path, io
+    println(io, &quot;steven&quot;)
+    close(io)
+    open(path) do input
+        redirect_stdin(input) do
+            @inference begin
+                active_inference().trace = true
+                activate(ancestors.ruleset)
+                start_inference()
+            end
+        end
+    end
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">&gt;&gt;&gt; f-1: parents(penelope, jessica, jeremy)
+&gt;&gt;&gt; f-2: parents(jessica, mary_elizabeth, homer)
+&gt;&gt;&gt; f-3: parents(jeremy, jenny, steven)
+&gt;&gt;&gt; f-4: parents(steven, loree, john)
+&gt;&gt;&gt; f-5: parents(loree, nothing, jason)
+&gt;&gt;&gt; f-6: parents(homer, stephanie, nothing)
+--- Start Inference ---
+==&gt; initialize(0:1): ([], {})
+--- 1: initialize ---
+&lt;== initialize(0:1): ([], {})
+Find ancestors using depth strategy.
+Please enter the first name of a
+person whose ancestors you would
+like to find:
+&gt;&gt;&gt; f-7: request(steven)
+==&gt; print_ancestors(0:2): ([f-4, f-7], {_mother=&gt;loree(Symbol), _father=&gt;john(Symbol), _request=&gt;f-7(Assertion), _name=&gt;steven(Symbol)})
+==&gt; remove_request(-100:3): ([f-7], {_request=&gt;f-7(Assertion)})
+--- 2: print_ancestors ---
+&lt;== print_ancestors(0:2): ([f-4, f-7], {_mother=&gt;loree(Symbol), _father=&gt;john(Symbol), _request=&gt;f-7(Assertion), _name=&gt;steven(Symbol)})
+loree is an ancestor via steven
+&gt;&gt;&gt; f-8: request(loree)
+==&gt; print_ancestors(0:4): ([f-5, f-8], {_mother=&gt;nothing(Nothing), _father=&gt;jason(Symbol), _request=&gt;f-8(Assertion), _name=&gt;loree(Symbol)})
+==&gt; remove_request(-100:5): ([f-8], {_request=&gt;f-8(Assertion)})
+john is an ancestor via steven
+&gt;&gt;&gt; f-9: request(john)
+==&gt; remove_request(-100:6): ([f-9], {_request=&gt;f-9(Assertion)})
+&lt;&lt;&lt; f-7: request(steven)
+&lt;== remove_request(-100:3): ([f-7], {_request=&gt;f-7(Assertion)})
+--- 3: print_ancestors ---
+&lt;== print_ancestors(0:4): ([f-5, f-8], {_mother=&gt;nothing(Nothing), _father=&gt;jason(Symbol), _request=&gt;f-8(Assertion), _name=&gt;loree(Symbol)})
+jason is an ancestor via loree
+&gt;&gt;&gt; f-10: request(jason)
+==&gt; remove_request(-100:7): ([f-10], {_request=&gt;f-10(Assertion)})
+&lt;&lt;&lt; f-8: request(loree)
+&lt;== remove_request(-100:5): ([f-8], {_request=&gt;f-8(Assertion)})
+--- 4: remove_request ---
+&lt;== remove_request(-100:7): ([f-10], {_request=&gt;f-10(Assertion)})
+&lt;&lt;&lt; f-10: request(jason)
+--- 5: remove_request ---
+&lt;== remove_request(-100:6): ([f-9], {_request=&gt;f-9(Assertion)})
+&lt;&lt;&lt; f-9: request(john)</code></pre><p>As in the <a href="../tutorial/#Tutorial">Tutorial</a>, <code>&gt;&gt;&gt;</code> and <code>&lt;&lt;&lt;</code> mark facts as they are asserted and retracted, <code>==&gt;</code> and <code>&lt;==</code> mark rule instances as they are added to the agenda and removed from it, and <code>--- n: rule ---</code> marks each rule as it runs. In a rule instance such as <code>print_ancestors(0:2)</code>, the first number is the rule&#39;s priority, and the second is the place it sorts by, which for the <code>:depth</code> strategy is the order in which instances were added. The trace shows:</p><ul><li>Each new request, such as <code>f-7: request(steven)</code>, adds two instances to the agenda: one of <code>print_ancestors</code>, if the person&#39;s parents are known, and one of <code>remove_request</code>, with priority -100.</li><li>When <code>print_ancestors</code> handles a request, it retracts it, and that request&#39;s <code>remove_request</code> instance is removed from the agenda before it can run.</li><li><code>remove_request</code> only runs for <code>john</code> and <code>jason</code>, whose parents aren&#39;t known, and only once <code>print_ancestors</code> has nothing left to do.</li><li>An unknown parent, written as <code>_</code> in the facts, is the value <code>nothing</code>, as in <code>parents(loree, nothing, jason)</code>.</li></ul><p>The program:</p><pre><code class="language-julia hljs"># Ancestor Production System
 using Retiform
 
 ruleset = Ruleset()
@@ -810,4 +862,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     greet()
     main()
 end
-</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../network/">The Rule Network »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 27 December 2026 01:09">Sunday 27 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../network/">The Rule Network »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 27 December 2026 01:17">Sunday 27 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
