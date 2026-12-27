@@ -451,8 +451,9 @@ makes its own functions, and they may use local variables with different values.
 function get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{MatchNode, Bool}
     # Return an existing match node, if found
     inference = active_inference()
-    nodes = get!(Vector{MatchNode}, inference.match_index,
-                 precondition.match_pattern.predicate)
+    # A goal match node is indexed apart from the match nodes that facts reach
+    index = precondition.goal ? inference.goal_index : inference.match_index
+    nodes = get!(Vector{MatchNode}, index, precondition.match_pattern.predicate)
     if reuse_nodes
         for node in nodes
             if node.precondition.clause.goal === precondition.clause.goal &&
@@ -573,8 +574,8 @@ Activate a ruleset in the current environment. Its rules match the facts already
 working memory as well as those asserted later, and a ruleset can be activated before or
 after the inference has started.
 
-Backward chaining is not implemented yet, so throw an `ArgumentError`, and change nothing,
-if the ruleset has a backward rule.
+A backward rule's goal gets a goal match node, which the goals posted reach, rather than
+facts.
 
 If a constraint throws an error while a rule is matched against working memory, the
 constraint is taken to be false. The rest of the ruleset is still activated, and then a
@@ -589,21 +590,14 @@ The ruleset's templates apply to the facts asserted from then on. Throw an
 working memory, or differ from those of a ruleset already activated; see
 [`check_templates`](@ref Retiform.check_templates).
 
-1. Check that there are no backward rules
-2. Check the ruleset templates, and add them to the inference
-3. Activate the ruleset rules that aren't active yet, keeping the first constraint error
-4. Assert the ruleset initial facts
-5. Throw the constraint error, if there was one
-6. Return nothing
+1. Check the ruleset templates, and add them to the inference
+2. Activate the ruleset rules that aren't active yet, keeping the first constraint error
+3. Assert the ruleset initial facts
+4. Throw the constraint error, if there was one
+5. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     inference = active_inference()
-    # Check that there are no backward rules
-    for rule in ruleset.rules
-        rule.direction === :backward &&
-            throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
-                                "backward chaining is not implemented yet"))
-    end
     # Check the ruleset templates, and add them to the inference
     check_templates(ruleset, inference)
     merge!(inference.templates, ruleset.templates)
@@ -715,7 +709,12 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
         # in its matches and count. It is only given the facts with its predicate, as
         # asserting does: its count, used by all(...), is of those facts.
         match_node, match_node_found = get_match_node(precondition, reuse_nodes)
-        if !match_node_found
+        if !match_node_found && precondition.goal
+            # A new goal match node is given the goals already posted
+            for goal in collect(values(inference.goals))
+                match_goal(match_node, goal)
+            end
+        elseif !match_node_found
             predicate = precondition.match_pattern.predicate
             for assertion in values(inference.working_memory)
                 assertion.fact.predicate === predicate || continue
@@ -778,6 +777,21 @@ end
 # propagates matches and nonmatches. Unmatch unpropagates matches and 
 # nonmatches.
 # ------------------------------------------------------------------------------
+
+"""
+    match_goal(match_node::MatchNode, goal::Assertion)
+
+Match a posted goal, held as an assertion, against the goal of a backward rule, in its goal
+match node, and propagate the match if they agree. The match binds the rule's goal
+variables to the goal's constants; see [`unify_goal`](@ref Retiform.unify_goal).
+"""
+function match_goal(match_node::MatchNode, goal::Assertion)
+    pattern = Pattern(goal.fact.predicate, goal.fact.arguments)
+    bindings = unify_goal(match_node.precondition.match_pattern, pattern)
+    isnothing(bindings) && return nothing
+    propagate_match_to_successors(Match((goal,), bindings), match_node)
+    return nothing
+end
 
 """
     match_assertion(match_node::MatchNode, assertion::Assertion)

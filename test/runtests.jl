@@ -476,12 +476,21 @@ using Test
         @test rule.pragmas == IdDict(:priority => 1, :other => :value)
         @test isnothing(rule.action)
 
-        # A ruleset with a backward rule can't be activated yet, and nothing is changed
+        # A ruleset with a backward rule can be activated. Its goal gets a goal match node,
+        # which is kept apart from the match nodes that facts reach.
         Retiform.@inference begin
             inference = Retiform.active_inference()
-            @test_throws ArgumentError Retiform.activate(rules)
-            @test isempty(inference.rule_nodes)
-            @test isempty(inference.match_index)
+            Retiform.activate(rules)
+            @test only(inference.goal_index[:g]).precondition.goal
+            @test !any(node.precondition.goal
+                       for nodes in values(inference.match_index) for node in nodes)
+            @test isempty(inference.goals) && isempty(inference.backward_agenda)
+            mktempdir() do dir
+                path = joinpath(dir, "rules.dot")
+                Retiform.graph_network(path)
+                dot = read(path, String)
+                @test contains(dot, "shape=house") && contains(dot, "shape=hexagon")
+            end
         end
 
         Retiform.@facts (initial, rules) begin
