@@ -14,35 +14,59 @@
 
 A hybrid forward and backward chaining rule-based inference engine and language in Julia.
 
-Retiform is a reimplementation of the [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html)
-in the Julia programming language. The PLT Scheme Inference Collection implements an
-inference engine that supports both forward-chaining (data-driven) and backward-chaining
-(goal-driven) for developing rule-based systems in PLT Scheme. The inference engine:
+You describe a problem as facts and rules. A rule's preconditions are patterns that match
+facts, and its action is ordinary Julia code that can add, remove, or replace facts. The
+engine compiles the rules into a Rete network, which finds every combination of facts that
+satisfies a rule. It puts each one on an agenda, and runs them one at a time until no more
+can run.
 
-- Provides an efficient rule-based inference engine.
-- Supports forward-chaining for data-driven inferencing.
-- Supports backward-chaining for goal-driven inferencing.
-- Makes inferences directly on Scheme data - lists, association lists, vectors, and structures.
+Retiform is a reimplementation in Julia of the
+[Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html).
+Julia suits it because macros let it provide the rule language, and its data structures
+make an efficient rule network.
 
-Julia was chosen because it supports metaprogramming (i.e., macros) -- which are required
-to implement Domain Specific Languages (DSLs) and diverse data structure implementations
--- which are required for efficient implementation of the underlying rule network.
+# Example
+```julia
+using Retiform
 
-The PLT Scheme Inference Collection covers a range of functionality for developing and
-executing rule-based systems:
+rules = Ruleset(:family)
 
-- Inference Environments (Basic)
-- Inference Control
-- Assertions
-- Rule Sets
-- Rules
-  - Data-Driven (Forward Chaining)
-  - Goal-Driven (Backward Chaining)
-- Rule Network
-- Conflict Resolution Strategy
-- Inference Environment (Hierarchical)
-  - Import
-  - Export
+@rule (grandparent, rules) begin
+    parent(_x, _y)
+    parent(_y, _z)
+  =>
+    println("\$_x is a grandparent of \$_z")
+end
+
+@facts (family_facts, rules) begin
+    parent(bob, al)
+    parent(al, ann)
+end
+
+@inference begin
+    activate(rules)
+    start_inference()
+end
+```
+prints `bob is a grandparent of ann`.
+
+# The language
+- [`Ruleset`](@ref), [`@rule`](@ref), [`@facts`](@ref), and [`@template`](@ref) define
+  rulesets, their rules and initial facts, and the fields of facts.
+- Patterns match facts by position or by field, with variables (`_x`), wildcards (`_` and
+  `__`), constraints, and the `no` and `all` existential patterns.
+
+# The engine
+- [`@inference`](@ref) runs code in a new inference environment, or in a given one.
+  [`activate`](@ref) adds a ruleset to it, and [`start_inference`](@ref) runs the rules.
+- [`@posit`](@ref), [`retract`](@ref), [`@replace`](@ref), and [`@modify`](@ref) change
+  working memory, and [`wm`](@ref) prints it.
+- [`set_inference_strategy!`](@ref) chooses how the agenda orders rules of the same
+  priority, and [`graph_network`](@ref) draws the rule network.
+- [`succeed`](@ref), [`fail`](@ref), and [`stop_simulation`](@ref) stop an inference.
+
+# Status
+Forward chaining works. Backward chaining is not yet implemented.
 """
 module Retiform
 
