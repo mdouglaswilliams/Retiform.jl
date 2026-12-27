@@ -457,6 +457,11 @@ using Test
             end)
             @test expansion_error(rule) isa ArgumentError
         end
+        # A rule needs => before its actions, or <= before its goals
+        e = expansion_error(:(Retiform.@rule (r, rules) begin
+            p(_x)
+        end))
+        @test e isa ArgumentError && contains(e.msg, "Neither <= nor =>")
         # A constraint can't use a variable of a later clause, or of an existential one
         for clauses in ((:(p(_x > _y)), :(q(_y))), (:(no(p(_z))), :(q(_x > _z))))
             rule = :(Retiform.@rule (r, rules) begin
@@ -972,6 +977,60 @@ using Test
             end
             @test fired == expected
         end
+
+        # :complexity runs the instance of the most specific rule first, and :simplicity the
+        # least specific, whichever instance is newer
+        rules = Retiform.Ruleset(:specificity)
+        Retiform.@rule (general, rules) begin
+            p(_x)
+            =>
+            push!(fired, :general)
+        end
+        Retiform.@rule (specific, rules) begin
+            q(_x > 0)
+            r(_y)
+            =>
+            push!(fired, :specific)
+        end
+        @test [rule.specificity for rule in rules.rules] == [2, 5]
+        for (strategy, expected) in ((:complexity, [:specific, :general]),
+                                     (:simplicity, [:general, :specific]))
+            for facts in ([F(:p, 1), F(:q, 1), F(:r, 2)], [F(:q, 1), F(:r, 2), F(:p, 1)])
+                fired = Any[]
+                Retiform.@inference begin
+                    Retiform.set_inference_strategy!(strategy)
+                    Retiform.activate(rules)
+                    foreach(Retiform.assert, facts)
+                    Retiform.start_inference()
+                end
+                @test fired == expected
+            end
+        end
+
+        # :random runs every instance once, in an order that the random number generator
+        # decides
+        rules = Retiform.Ruleset(:random)
+        Retiform.@rule (each, rules) begin
+            p(_x)
+            =>
+            push!(fired, _x)
+        end
+        function random_order(seed)
+            empty!(fired)
+            Random.seed!(seed)
+            Retiform.@inference begin
+                Retiform.set_inference_strategy!(:random)
+                Retiform.activate(rules)
+                foreach(x -> Retiform.assert(F(:p, x)), 1:20)
+                Retiform.start_inference()
+            end
+            return copy(fired)
+        end
+        order = random_order(1)
+        @test sort(order) == 1:20
+        @test order != 1:20 && order != 20:-1:1
+        @test random_order(1) == order
+        @test random_order(2) != order
 
         # A join is indexed by the variables both sides bind. Values in the same set must
         # still be compared: 1 and 1.0 join, but true and 1, which hash alike, do not.
