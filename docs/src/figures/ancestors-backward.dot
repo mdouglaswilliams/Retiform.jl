@@ -1,17 +1,43 @@
 digraph G {
-    rankdir="LR" ;
-    node1[label="parents(milton, margaret, bertie)"] ;
-	node2[label="ancestor(milton, margaret)"] ;
-	node3[label="ancestor(milton, bertie)"] ;
-	node4[label="parents(doug, gloria, milton)"] ;
-	node5[label="ancestor(doug, gloria)"] ;
-	node6[label="ancestor(doug, milton)"] ;
-	node7[label="ancestor(doug, bertie)"] ;
-	{ rank=same ; node1 ; node4 } ;
-	node1 -> node2 [label="R1", dir=back] ;
-	node1 -> node3 [label="R1", dir=back] ;
-	node4 -> node5 [label="R1", dir=back] ;
-	node4 -> node6 [label="R1", dir=back] ;
-	node3 -> node7 [label="R3", dir=back] ;
-	node4 -> node7 [label="R3", dir=back] ;
+    // A goal tree for the goal ancestor(doug, bertie). A goal (oval) holds if any of the
+    // rules to its right holds, and a rule (box) holds if all of its subgoals hold. A subgoal
+    // that matches a fact in working memory has a double outline. Failed branches are
+    // dashed and gray.
+    rankdir = LR ;
+    edge [arrowhead=none] ;
+
+    // The goal
+    goal [label="ancestor(doug, bertie)", style=bold] ;
+
+    // R1: bertie would have to be one of doug's parents
+    r1m [shape=box, label="R1 (mother)", style=dashed, color=gray50, fontcolor=gray40] ;
+    r1f [shape=box, label="R1 (father)", style=dashed, color=gray50, fontcolor=gray40] ;
+    p1m [label="parents(doug, bertie, ?)\nfails", style=dashed, color=gray50, fontcolor=gray40] ;
+    p1f [label="parents(doug, ?, bertie)\nfails", style=dashed, color=gray50, fontcolor=gray40] ;
+    goal -> r1m [style=dashed, color=gray50] ;
+    r1m -> p1m [style=dashed, color=gray50] ;
+    goal -> r1f [style=dashed, color=gray50] ;
+    r1f -> p1f [style=dashed, color=gray50] ;
+
+    // R2: bertie would have to be an ancestor of doug's mother, gloria
+    r2 [shape=box, label="R2", style=dashed, color=gray50, fontcolor=gray40] ;
+    p2 [label="parents(doug, ?mother, ?)\n= parents(doug, gloria, milton)", peripheries=2] ;
+    a2 [label="ancestor(gloria, bertie)\nfails", style=dashed, color=gray50, fontcolor=gray40] ;
+    goal -> r2 [style=dashed, color=gray50] ;
+    r2 -> p2 ;
+    r2 -> a2 [style=dashed, color=gray50] ;
+
+    // R3: bertie is an ancestor of doug's father, milton
+    r3 [shape=box, label="R3"] ;
+    p3 [label="parents(doug, ?, ?father)\n= parents(doug, gloria, milton)", peripheries=2] ;
+    a3 [label="ancestor(milton, bertie)"] ;
+    goal -> r3 ;
+    r3 -> p3 ;
+    r3 -> a3 ;
+
+    // R1 proves ancestor(milton, bertie): bertie is milton's father
+    r1b [shape=box, label="R1 (father)"] ;
+    p1b [label="parents(milton, ?, bertie)\n= parents(milton, margaret, bertie)", peripheries=2] ;
+    a3 -> r1b ;
+    r1b -> p1b ;
 }
