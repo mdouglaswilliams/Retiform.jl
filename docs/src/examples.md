@@ -51,6 +51,43 @@ end
 nothing # hide
 ```
 
+Tracing shows how the rules work together. Here is the same program with `trace` set to
+`true`, entering `steven`, whose part of the tree is smaller:
+
+```@example examples
+mktemp() do path, io
+    println(io, "steven")
+    close(io)
+    open(path) do input
+        redirect_stdin(input) do
+            @inference begin
+                active_inference().trace = true
+                activate(ancestors.ruleset)
+                start_inference()
+            end
+        end
+    end
+end
+nothing # hide
+```
+
+As in the [Tutorial](@ref), `>>>` and `<<<` mark facts as they are asserted and retracted,
+`==>` and `<==` mark rule instances as they are added to the agenda and removed from it,
+and `--- n: rule ---` marks each rule as it runs. In a rule instance such as
+`print_ancestors(0:2)`, the first number is the rule's priority, and the second is the
+place it sorts by, which for the `:depth` strategy is the order in which instances were
+added. The trace shows:
+
+- Each new request, such as `f-7: request(steven)`, adds two instances to the agenda: one
+  of `print_ancestors`, if the person's parents are known, and one of `remove_request`,
+  with priority -100.
+- When `print_ancestors` handles a request, it retracts it, and that request's
+  `remove_request` instance is removed from the agenda before it can run.
+- `remove_request` only runs for `john` and `jason`, whose parents aren't known, and only
+  once `print_ancestors` has nothing left to do.
+- An unknown parent, written as `_` in the facts, is the value `nothing`, as in
+  `parents(loree, nothing, jason)`.
+
 The program:
 
 ```@eval
