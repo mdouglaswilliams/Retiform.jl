@@ -31,6 +31,7 @@ makedocs(
         "Tutorial" => "tutorial.md",
         "The Rule Language" => "language.md",
         "Examples" => "examples.md",
+        "The Rule Network" => "network.md",
         "API Reference" => "api.md",
         "Internals" => "internals.md",
         "Internal API: Language" => "internal_api.md",

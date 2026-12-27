@@ -48,7 +48,8 @@ nodes that facts flow through:
   and puts a [`Retiform.RuleInstance`](@ref) for each on the agenda.
 
 Join nodes without join constraints are shared between rules whose preconditions start
-the same way.
+the same way. [The Rule Network](@ref) shows the networks of three of the examples, drawn
+by [`graph_network`](@ref).
 
 Each join node keeps its own copy of its inputs, a [`Retiform.JoinMemory`](@ref), with
 the left matches and the right matches each indexed by the values of the variables both

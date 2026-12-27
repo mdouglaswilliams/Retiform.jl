@@ -54,6 +54,8 @@ Version 0.4.0, in early development. The API may change.
 - The [Tutorial](@ref) builds a small program one step at a time.
 - [The Rule Language](@ref) describes every part of the language.
 - [Examples](@ref) walks through the five example programs.
+- [The Rule Network](@ref) shows how rules are compiled into a network, with the networks
+  of three examples.
 - The [API Reference](@ref) documents every exported name.
 - [Internals](@ref) explains how the engine works, for contributors.
 
