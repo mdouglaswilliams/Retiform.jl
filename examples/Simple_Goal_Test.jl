@@ -64,8 +64,11 @@ function main()
         activate(ruleset)
         active_inference().trace = true
         graph_network("simple_goal_test.dot", title="Simple Goal Test Rule Network")
-        # Check if the goal bad_mood(alison) is true or false. This needs the query API,
-        # which backward chaining will add.
+        # Prove that alison is in a bad mood. The result has the bindings of each answer,
+        # and is empty if there is none.
+        let result = @check bad_mood(alison)
+            println("@check bad_mood(alison) = $(isempty(result) ? "false" : "true")")
+        end
     end
 end
 

@@ -2270,6 +2270,23 @@ using Test
         end
     end
 
+    @testset "Simple Goal Test example" begin
+        # The example writes its rule network graph, so run it in an empty folder
+        example = load_example("Simple_Goal_Test.jl")
+        output = cd(mktempdir()) do
+            mktemp() do path, io
+                redirect_stdout(io) do
+                    run_main(example)
+                end
+                close(io)
+                read(path, String)
+            end
+        end
+        @test contains(output, "+++ goal: bad_mood(alison)")
+        @test contains(output, "@check bad_mood(alison) = true\n")
+        @test isnothing(Retiform.current_inference)
+    end
+
     @testset "Fizz Buzz example" begin
         # Counting to 100
         fizzbuzz = load_example("Fizzbuzz.jl")

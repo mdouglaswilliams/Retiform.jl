@@ -1,6 +1,6 @@
 # Examples
 
-The `examples` folder has five complete programs. Run each one from the project folder,
+The `examples` folder has six complete programs. Run each one from the project folder,
 for example:
 
 ```
@@ -280,4 +280,42 @@ The program:
 using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
     read(joinpath(pkgdir(Retiform), "examples", "ReactorFields.jl"), String)))
+```
+
+## Simple Goal Test
+
+`examples/Simple_Goal_Test.jl` is a translation of the simple goal test of the Racket
+Inference Collection, and the first example of [Backward rules](@ref). Its rules are all
+backward rules: someone is in a bad mood if they are overworked or slept badly, and
+overworked if they are lecturing and marking practicals, which alison is in February. The
+only facts are the month and the year.
+
+`main` asks whether alison is in a bad mood:
+
+```julia
+let result = @check bad_mood(alison)
+    println("@check bad_mood(alison) = $(isempty(result) ? "false" : "true")")
+end
+```
+
+With the trace on, the output shows the goals being posted, `+++ goal:`, as each rule
+needs the next, and then the rules proving them in turn, from `lecturing(alison)` to
+`bad_mood(alison)`. A goal's own sequence number is negative, so `f--3` in a rule instance
+is a goal rather than a fact. The rules for the weather and the economy are never wanted,
+so they never run.
+
+```@example examples
+simple_goal = load_example("Simple_Goal_Test.jl")
+cd(mktempdir()) do # main writes the rule network graph
+    simple_goal.main()
+end
+nothing # hide
+```
+
+The program:
+
+```@eval
+using Markdown, Retiform
+Markdown.MD(Markdown.Code("julia",
+    read(joinpath(pkgdir(Retiform), "examples", "Simple_Goal_Test.jl"), String)))
 ```

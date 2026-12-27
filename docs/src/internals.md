@@ -106,8 +106,44 @@ again.
 
 [`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
 removes its match from the rule node, and calls the rule's action with the values of its
-variables. Stopping is done by throwing a [`Retiform.StopSimulation`](@ref) exception,
+variables. Backward rule instances are on an agenda of their own, `backward_agenda`, and
+the main loop takes from it first, while it has any. Stopping is done by throwing a [`Retiform.StopSimulation`](@ref) exception,
 which the main loop catches.
+
+## Goals
+
+A backward rule's goal is its first precondition, and it has a match node of its own. Goal
+match nodes are kept in the inference's `goal_index`, not its `match_index`, so facts never
+reach them: they match goals. A goal is held as an [`Assertion`](@ref) with a negative
+sequence number, counting down from -1, of a fact that may have variables, and is kept in
+the inference's goal table, `goals`, under the goal with its variables renamed `_g1`,
+`_g2`, and so on. A goal already in the table is not posted again.
+
+A goal match node passes a goal on when the goal unifies with its pattern
+([`Retiform.unify_goal`](@ref)): a constant must equal a constant, a variable in the rule
+binds a constant in the goal, and a variable in the goal is wanted for every value. So a
+goal match can leave the rule's variables unbound, and a join with a goal match binds no
+variables for sure.
+
+Goals are posted from two places:
+
+- [`check`](@ref) posts its pattern.
+- A left match arriving at a join node posts a goal for the join node's pattern, with the
+  left match's bindings filled in ([`Retiform.substitute`](@ref)), if a backward rule's
+  goal could unify with it. Activating a backward rule posts the goals that forward rules
+  already active want.
+
+Posting a goal while a match is being propagated would start one propagation inside
+another, so goals are queued in `pending_goals`, and sent through the goal match nodes by
+[`Retiform.send_goals!`](@ref) at safe points: after an assertion, a retraction, an
+activation, and starting the inference. A goal posted during an assertion that fails is
+dropped with it.
+
+Running a backward rule instance asserts its goal, with its bindings filled in, and then
+runs its action. If the goal still has a variable, the instance proves nothing. The rule
+node keeps the matches of its instances that have run, by the fact each proved, in
+`spent`. When the fact is retracted, the matches that still hold go back on the agenda, so
+that the fact can be proved again.
 
 The docstrings of the internal names are on two pages: [Internal API:
 Language](internal_api.md) and [Internal API: Engine](internal_api_engine.md).
