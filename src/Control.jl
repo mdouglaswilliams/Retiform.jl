@@ -348,6 +348,8 @@ function remove_assertion(assertion::Assertion)
                           ())
         unmatch(match_node, assertion)
     end
+    # Let the backward rules that proved the fact prove it again
+    reprove!(inference, assertion.fact)
     return nothing
 end
 
@@ -1528,6 +1530,15 @@ end
 # ------------------------------------------------------------------------------
 
 """
+    agenda_for(inference::Inference, rule::Rule)
+
+Return the agenda for the instances of `rule`: `inference.backward_agenda` for a backward
+rule, whose instances all run before any forward one, and `inference.agenda` otherwise.
+"""
+agenda_for(inference::Inference, rule::Rule) =
+    rule.direction === :backward ? inference.backward_agenda : inference.agenda
+
+"""
     agenda_add!(rule_instance::RuleInstance)
 
 Add a rule instance to the agenda, at its place in the queue for its priority, and record
@@ -1535,7 +1546,8 @@ it in its rule node.
 """
 function agenda_add!(rule_instance::RuleInstance)
     @inference_trace("==> $rule_instance")
-    queue = get!(AgendaQueue, active_inference().agenda, rule_instance.priority)
+    inference = active_inference()
+    queue = get!(AgendaQueue, agenda_for(inference, rule_instance.rule), rule_instance.priority)
     push!(queue, rule_instance)
     rule_instance.rule_node.instances[rule_instance.match] = rule_instance
     log_agenda_change(:add, rule_instance)
@@ -1557,7 +1569,7 @@ removes any that were added.
 """
 function undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
     for (op, rule_instance) in Iterators.reverse(log)
-        queue = inference.agenda[rule_instance.priority]
+        queue = agenda_for(inference, rule_instance.rule)[rule_instance.priority]
         rule_node, match = rule_instance.rule_node, rule_instance.match
         if op === :add
             rule_instance in queue || error("agenda log does not match the agenda")
@@ -1596,8 +1608,77 @@ function agenda_remove!(rule_node::RuleNode, match::Match)
     # Trace "<== <rule instance>"
     @inference_trace("<== $rule_instance")
     # Delete the rule instance
-    delete!(active_inference().agenda[rule_instance.priority], rule_instance)
+    inference = active_inference()
+    delete!(agenda_for(inference, rule_instance.rule)[rule_instance.priority], rule_instance)
     log_agenda_change(:remove, rule_instance)
+end
+
+"""
+    next_instance(inference::Inference; backward_only=false)
+
+Remove and return the next rule instance to run: the first of the highest priority on the
+backward agenda, if there is one, and otherwise the first of the highest priority on the
+forward agenda, unless `backward_only`. Return `nothing` if there is none.
+"""
+function next_instance(inference::Inference; backward_only=false)
+    agendas = backward_only ? (inference.backward_agenda,) :
+                              (inference.backward_agenda, inference.agenda)
+    for agenda in agendas, queue in values(agenda)
+        isempty(queue) || return popfirst!(queue)
+    end
+    return nothing
+end
+
+"""
+    run_instance!(inference::Inference, rule_instance::RuleInstance)
+
+Run a rule instance that has been taken off the agenda: count the cycle, remove its match
+from its rule node, and run it.
+
+A backward rule instance first asserts its goal, with the instance's bindings substituted.
+If the goal still has a variable, it traces `--- skip <instance>: <variable> is unbound`
+and does nothing else. Otherwise it keeps its match among the rule node's spent matches,
+by the fact it proved, and then runs the action, if the rule has one.
+"""
+function run_instance!(inference::Inference, rule_instance::RuleInstance)
+    rule, rule_node, match = rule_instance.rule, rule_instance.rule_node, rule_instance.match
+    inference.cycle += 1
+    @inference_trace("--- $(inference.cycle): $(rule.name) ---")
+    @inference_trace("<== $rule_instance")
+    remove_match(match, rule_node)
+    delete!(rule_node.instances, match)
+    if rule.direction === :backward
+        goal = substitute(rule.preconditions[1].match_pattern, match.bindings)
+        if !isground(goal)
+            unbound = first(item for item in values(goal.arguments)
+                            if isvariable(item) || iswildcard(item) || isdunderwildcard(item))
+            @inference_trace("--- skip $rule_instance: $unbound is unbound")
+            return nothing
+        end
+        assertion = assert(Fact(goal.predicate, goal.arguments))
+        push!(get!(Vector{Match}, rule_node.spent, assertion.fact), match)
+    end
+    isnothing(rule.action) || apply(rule_instance)
+    return nothing
+end
+
+"""
+    reprove!(inference::Inference, fact::Fact)
+
+Put the spent matches of backward rules that proved `fact` back on the agenda, as new
+instances, if they still match, so that a retracted fact can be proved again.
+"""
+function reprove!(inference::Inference, fact::Fact)
+    for rule_node in inference.rule_nodes
+        matches = pop!(rule_node.spent, fact, nothing)
+        isnothing(matches) && continue
+        for match in matches
+            match in rule_node.join_node.matches || continue
+            haskey(rule_node.instances, match) && continue
+            propagate_match(match, rule_node.join_node, rule_node)
+        end
+    end
+    return nothing
 end
 
 """
@@ -1605,7 +1686,8 @@ end
 
 Execute the main loop for `inference`, which is the current inference while it runs. Rule
 instances are executed until the agenda is empty or, if `iterations` is given, that many
-have been executed in this call.
+have been executed in this call. Backward rule instances all run before any forward one.
+While the loop runs, `inference.running` is `true`.
 
 Return the status given to [`stop_simulation`](@ref), [`succeed`](@ref), or
 [`fail`](@ref) if a rule calls one of them, and `nothing` otherwise. Any other error is
@@ -1622,30 +1704,26 @@ function start_inference(inference::Inference=active_inference(); iterations=not
             throw_constraint_error("while starting the inference")
         end
         # Main loop
+        running = inference.running
+        inference.running = true
         try
             fired = 0
             cont = true
             while cont && (isnothing(iterations) || fired < iterations)
                 cont = false
-                for queue in values(inference.agenda)
-                    isempty(queue) && continue
-                    rule_instance = popfirst!(queue)
-                    inference.cycle += 1
-                    fired += 1
-                    @inference_trace("--- $(inference.cycle): $(rule_instance.rule.name) ---")
-                    @inference_trace("<== $rule_instance")
-                    remove_match(rule_instance.match, rule_instance.rule_node)
-                    delete!(rule_instance.rule_node.instances, rule_instance.match)
-                    apply(rule_instance)
-                    cont = true
-                    break
-                end
+                rule_instance = next_instance(inference)
+                isnothing(rule_instance) && break
+                fired += 1
+                run_instance!(inference, rule_instance)
+                cont = true
             end
             return nothing
         catch e
             isa(e, StopSimulation) || rethrow()
             @inference_trace("--- End Inference (status = $(e.status)) ---")
             return e.status
+        finally
+            inference.running = running
         end
     end
 end

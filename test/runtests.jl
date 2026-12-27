@@ -1851,6 +1851,94 @@ using Test
             Retiform.assert(Fact(:n, (1,)))
             @test canonical(inference.goals) == Set(["g(1)"])
         end
+
+        # Running the inference proves what the forward rule needs, and asserts every fact
+        # proved on the way. Backward rule instances go on their own agenda.
+        seen = Any[]
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(simple_goal_rules(seen))
+            Retiform.start_inference()
+            @test seen == [:alison]
+            facts = Set(assertion.fact for assertion in values(inference.working_memory))
+            @test issubset(Set([Retiform.Fact(:overworked, (:alison,)), Retiform.Fact(:lecturing, (:alison,)),
+                                Retiform.Fact(:marking_practicals, (:alison,)), Retiform.Fact(:bad_mood, (:alison,))]),
+                           facts)
+            @test all(isempty, values(inference.backward_agenda)) && !inference.running
+        end
+
+        # Backward rule instances run before any forward one, whatever its priority and the
+        # strategy, so a forward rule never acts on a fact that is about to be proved
+        for strategy in (:depth, :breadth, :order, :random, :complexity, :simplicity)
+            fired = Any[]
+            rules = simple_goal_rules(Any[])
+            Retiform.@rule (not_in_bad_mood, rules, priority = 10) begin
+                person(_x)
+                no(bad_mood(_x))
+                =>
+                push!(fired, _x)
+            end
+            Retiform.@facts (people, rules) begin
+                person(alison)
+                person(bob)
+            end
+            Retiform.@inference begin
+                Retiform.set_inference_strategy!(strategy)
+                Retiform.activate(rules)
+                Retiform.start_inference()
+            end
+            @test fired == [:bob]
+        end
+
+        # A backward rule's action runs after its fact is asserted
+        log = Any[]
+        rules = Retiform.Ruleset(:action)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+            =>
+            push!(log, (_x, haskey(Retiform.active_inference().assertion_index,
+                                   Retiform.Fact(:g, (_x,)))))
+        end
+        Retiform.@rule (wants_g, rules) begin
+            g(_x)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            m(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            Retiform.start_inference()
+        end
+        @test log == [(1, true)]
+
+        # A backward rule whose goal keeps an unbound variable proves nothing
+        rules = Retiform.Ruleset(:unbound)
+        Retiform.@rule (rule_3, rules) begin
+            marking_practicals(_name)
+            <=
+            month(february)
+        end
+        Retiform.@rule (wants_marking, rules) begin
+            marking_practicals(_who)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            month(february)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            output = traced(() -> Retiform.start_inference())
+            @test contains(output, "--- skip rule_3(0:")
+            @test contains(output, "_name is unbound")
+            @test !any(a.fact.predicate === :marking_practicals
+                       for a in values(inference.working_memory))
+        end
     end
 
     @testset "Templates" begin

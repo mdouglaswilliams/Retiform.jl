@@ -299,6 +299,9 @@ The final node for a rule, whose matches are the complete matches of its precond
 - `instances::Dict{Match, Any}`: the rule instance on the agenda for each match, so that
   it can be found without searching the agenda. The values are `RuleInstance`s, which is
   defined after `RuleNode`.
+- `spent::Dict{Fact, Vector{Match}}`: for a backward rule, the matches of its instances
+  that have run, by the fact each proved. They go back on the agenda when their fact is
+  retracted, so that it can be proved again.
 """
 struct RuleNode <: AbstractNode
     id::String
@@ -307,11 +310,13 @@ struct RuleNode <: AbstractNode
     join_node::JoinNode
     rule::Rule
     instances::Dict{Match, Any} # Match => RuleInstance, which is defined below
+    spent::Dict{Fact, Vector{Match}}
 end
 
-"Return a new rule node with no successors, matches, or rule instances."
+"Return a new rule node with no successors, matches, rule instances, or spent matches."
 RuleNode(id::String, join_node::JoinNode, rule::Rule) =
-    RuleNode(id, AbstractNode[], OrderedSet{Match}(), join_node, rule, Dict{Match, Any}())
+    RuleNode(id, AbstractNode[], OrderedSet{Match}(), join_node, rule, Dict{Match, Any}(),
+             Dict{Fact, Vector{Match}}())
 
 function print_node(io::IO, node::RuleNode; indent="")
     println(io, indent, "Rule node: $(node.id)")
