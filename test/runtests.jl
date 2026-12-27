@@ -34,6 +34,9 @@ using Test
         end
         @test !isvariable("_x")
         @test !isvariable(1)
+        # A symbol that doesn't begin with an underscore is checked without allocating
+        isvariable(:classify)
+        @test (@allocated isvariable(:classify)) == 0
     end
 
     @testset "Facts" begin
@@ -46,6 +49,10 @@ using Test
         @test !isfact(Pattern(:parent, (:bob,)))
         @test !isfact(:parent)
         @test string(Fact(:parent, (:bob, :al))) == "parent(bob, al)"
+        # Checking a fact of plain symbols doesn't allocate
+        step = Fact(:step, (:classify,))
+        isfact(step)
+        @test (@allocated isfact(step)) == 0
     end
 
     @testset "Patterns" begin
@@ -866,6 +873,14 @@ using Test
         facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
         F(predicate, arguments...) = Fact(predicate, arguments)
         @test_throws ErrorException Retiform.@posit p(1)
+
+        # Asserting and retracting a fact don't format it, as a message for a constraint
+        # error would, unless there is one
+        @inference begin
+            big = Fact(:big, (repeat("x", 100_000),))
+            retract(Retiform.assert(big))
+            @test (@allocated retract(Retiform.assert(big))) < 100_000
+        end
 
         # Forward chaining, with constraints and actions that take several variables
         rules = Retiform.Ruleset(:forward)

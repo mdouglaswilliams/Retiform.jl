@@ -85,6 +85,8 @@ network, and its agenda of rule instances.
 - `agenda_log::Union{Nothing, Vector{AgendaChange}}`: the changes made to the agenda while
   a fact is asserted, so they can be undone if the assertion fails, or nothing when they
   are not being logged (nothing)
+- `agenda_log_buffer::Vector{AgendaChange}`: the vector that `agenda_log` is while it is
+  logging, reused for each assertion so that one isn't made for each
 - `templates::Dict{Symbol, Template}`: the templates of the activated rulesets, by
   predicate, which are applied to asserted facts. See [`Template`](@ref Retiform.Template).
 - `goal_index::Dict{Symbol, Vector{MatchNode}}`: the goal match nodes of backward rules, by
@@ -119,6 +121,7 @@ mutable struct Inference
     next_instance_seq::Int64
     constraint_error::Union{Nothing, Tuple{Any, Any}}
     agenda_log::Union{Nothing, Vector{AgendaChange}}
+    const agenda_log_buffer::Vector{AgendaChange}
     const templates::Dict{Symbol, Template}
     const goal_index::Dict{Symbol, Vector{MatchNode}}
     const goals::OrderedDict{Pattern, Goal}
@@ -149,6 +152,7 @@ mutable struct Inference
                       1,
                       nothing,
                       nothing,
+                      AgendaChange[],
                       Dict{Symbol, Template}(),
                       Dict{Symbol, Vector{MatchNode}}(),
                       OrderedDict{Pattern, Goal}(),

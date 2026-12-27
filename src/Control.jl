@@ -123,7 +123,8 @@ function assert(assertion::Assertion)::Assertion
     inference.working_memory[assertion.seq] = assertion
     inference.assertion_index[assertion.fact] = assertion
     # Propagate match to match nodes for the predicate, logging the agenda changes
-    log = AgendaChange[]
+    # The log's vector is reused from one assertion to the next
+    log = empty!(inference.agenda_log_buffer)
     next_instance_seq = inference.next_instance_seq
     n_pending = length(inference.pending_goals)
     inference.agenda_log = log
@@ -146,7 +147,9 @@ function assert(assertion::Assertion)::Assertion
         end
         # Send the goals the assertion posted
         send_goals!(inference)
-        throw_constraint_error("while posting goals for $(assertion.fact)")
+        # The message is made only if there is an error, as formatting the fact is costly
+        isnothing(inference.constraint_error) ||
+            throw_constraint_error("while posting goals for $(assertion.fact)")
     finally
         inference.agenda_log = nothing
     end
@@ -400,7 +403,8 @@ function retract(assertion::Assertion)::Nothing
     end
     remove_assertion(assertion)
     send_goals!(inference)
-    throw_constraint_error("while retracting $(assertion.fact)")
+    isnothing(inference.constraint_error) ||
+        throw_constraint_error("while retracting $(assertion.fact)")
     return nothing
 end
 

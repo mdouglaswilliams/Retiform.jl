@@ -155,17 +155,21 @@ true
 ```
 """
 isfact(::Any) = false
-isfact(x::Fact) = isfieldname(x.predicate) &&
-                  all(isfieldname, field_names(x.arguments)) &&
-                  all(item->(isa(item, Bool) ||
-                             isa(item, Number) ||
-                             isa(item, String) ||
-                             isnothing(item) ||
-                             (isa(item, Symbol) &&
-                              !iswildcard(item) &&
-                              !isdunderwildcard(item) &&
-                              !isvariable(item))),
-                      x.arguments)
+isfact(x::Fact) = isfieldname(x.predicate) && isfact_arguments(x.arguments)
+
+# A function barrier: the arguments' type is abstract in a fact, so it is dispatched on once,
+# and they are then checked with their type known
+isfact_arguments(arguments::Arguments) =
+    all(isfieldname, field_names(arguments)) &&
+    all(item->(isa(item, Bool) ||
+               isa(item, Number) ||
+               isa(item, String) ||
+               isnothing(item) ||
+               (isa(item, Symbol) &&
+                !iswildcard(item) &&
+                !isdunderwildcard(item) &&
+                !isvariable(item))),
+        arguments)
 
 # Accessors
 

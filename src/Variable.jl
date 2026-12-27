@@ -42,6 +42,9 @@ that does not begin with an underscore, such as `:_x` or `:_parent`.
 """
 isvariable(::Any) = false
 function isvariable(x::Symbol)
+    # A symbol's name is a C string, which symbols keep for good: check its first byte
+    # before making a String of it, as most symbols aren't variables
+    unsafe_load(Base.unsafe_convert(Ptr{UInt8}, x)) == UInt8('_') || return false
     str = String(x)
     startswith(str, '_') || return false
     rest = SubString(str, 2)
