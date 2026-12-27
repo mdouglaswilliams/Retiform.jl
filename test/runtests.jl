@@ -708,6 +708,27 @@ using Test
         nodes() = Retiform.AbstractNode[]
         weights() = Dict{Retiform.AbstractNode, Int64}()
 
+        # Index buckets keep their matches in order, once each, as a vector while they are
+        # small and as an ordered set past that
+        index = Dict{Int64, Retiform.Bucket}()
+        small, large = 1:Retiform.SMALL_BUCKET, 1:Retiform.SMALL_BUCKET + 3
+        foreach(i -> Retiform.add_to_bucket!(index, 1, match(i)), small)
+        Retiform.add_to_bucket!(index, 1, match(1))
+        @test index[1] isa Vector{Retiform.Match} && index[1] == match.(small)
+        Retiform.delete_from_bucket!(index, 1, match(2))
+        Retiform.delete_from_bucket!(index, 1, match(99))
+        @test index[1] == match.(setdiff(small, 2))
+        foreach(i -> Retiform.add_to_bucket!(index, 2, match(i)), large)
+        Retiform.add_to_bucket!(index, 2, match(1))
+        @test index[2] isa Retiform.OrderedSet{Retiform.Match} &&
+              collect(index[2]) == match.(large)
+        Retiform.delete_from_bucket!(index, 2, match(3))
+        @test collect(index[2]) == match.(setdiff(large, 3))
+        foreach(i -> Retiform.delete_from_bucket!(index, 1, match(i)), small)
+        @test !haskey(index, 1)
+        @test collect(Retiform.take_bucket!(index, 2)) == match.(setdiff(large, 3))
+        @test !haskey(index, 2) && isempty(Retiform.take_bucket!(index, 2))
+
         match_node = Retiform.MatchNode("m1", nodes(), matches(), precondition,
                                           precondition.match_functions, Ref(0))
         join_node = Retiform.BindingJoinNode("j1", nodes(), matches(), nothing, match_node,

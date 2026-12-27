@@ -150,7 +150,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 851 tests. They cover every source file, the engine running complete rulesets,
+There are 858 tests. They cover every source file, the engine running complete rulesets,
 and the output of all six examples. A consistency check also makes 500 runs of random
 assertions, retractions and queries, and compares the result with an inference built from scratch.
 

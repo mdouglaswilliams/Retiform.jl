@@ -65,6 +65,10 @@ compared, as before. An existential join node uses the index for `no` and `any`,
 and `notall` must look at every left match, as each change to its match node changes the
 number they compare with.
 
+The matches an index holds for one value are kept in a [`Retiform.Bucket`](@ref): a vector
+while there are a few of them, which is cheap to make and to search, and an ordered set
+past that, so that removing a match stays cheap when there are many.
+
 A match node adds a match to the memories of all the join nodes it feeds before passing it
 to any of them, and removes one from all of them first too. A rule can use one match node
 twice, as in `no(b(_x))` followed by `b(_x)`, and a join node may then be passed a left

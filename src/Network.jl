@@ -88,24 +88,62 @@ left, with those of a match node, on the right: [`BindingJoinNode`](@ref) and
 abstract type JoinNode <: AbstractNode end
 
 """
+    Bucket
+
+The matches an index holds for one key, in the order they were added and each once: a
+vector while there are at most [`SMALL_BUCKET`](@ref Retiform.SMALL_BUCKET) of them, and an
+ordered set past that.
+
+Most buckets hold one match or a few, and a vector of them is much cheaper to make, and to
+search, than a set, which hashes every match. A set keeps removing a match cheap in the
+large buckets that a join with no key variables, or one that joins a match with many others,
+can have.
+"""
+const Bucket = Union{Vector{Match}, OrderedSet{Match}}
+
+"The most matches a [`Bucket`](@ref Retiform.Bucket) holds as a vector."
+const SMALL_BUCKET = 8
+
+"Add `match` to the bucket for `key` in `index`, if it isn't there already."
+function add_to_bucket!(index::Dict{K, Bucket}, key, match::Match) where {K}
+    bucket = get(index, key, nothing)
+    if isnothing(bucket)
+        index[key] = Match[match]
+    elseif bucket isa Vector{Match}
+        any(m -> isequal(m, match), bucket) && return nothing
+        if length(bucket) < SMALL_BUCKET
+            push!(bucket, match)
+        else
+            set = OrderedSet{Match}(bucket)
+            push!(set, match)
+            index[key] = set
+        end
+    else
+        push!(bucket, match)
+    end
+    return nothing
+end
+
+"""
     struct JoinMemory
 
 A join node's own record of its inputs, indexed for joining: its left matches and its
 right matches, each by the values of the join's key variables, the variables that both
 sides bind. A match can only join with those that have the same key, so it is compared with
-one set rather than every match on the other side.
+one bucket rather than every match on the other side.
 
 Values that [`samevalue`](@ref Retiform.samevalue) finds the same are `isequal`, so they
 have the same key. The converse is not true, as for `true` and `1`, so a join must still
 compare the matches. With no key variables, every match has the key `()`.
 
-Each set keeps its matches in the order they arrived, which is the order of the input
-node's matches, so matches are joined in the same order as without the index.
+Each [`Bucket`](@ref Retiform.Bucket) keeps its matches in the order they arrived, which is
+the order of the input node's matches, so matches are joined in the same order as without
+the index.
 
 # Fields
 - `key_variables::Vector{Symbol}`: the variables bound on both sides
-- `left::Dict{Tuple, OrderedSet{Match}}`: the left matches, by key
-- `right::Dict{Tuple, OrderedSet{Match}}`: the right matches, by key
+- `left::Dict{Tuple, Bucket}`: the left matches, by key
+- `right::Dict{Tuple, Bucket}`: the right matches, by key
 
 It is mutable, though its fields are not, so that a node holds a reference to it. The
 engine often reads it through a variable of abstract type, which would copy an immutable
@@ -113,8 +151,8 @@ one to the heap each time.
 """
 mutable struct JoinMemory
     const key_variables::Vector{Symbol}
-    const left::Dict{Tuple, OrderedSet{Match}}
-    const right::Dict{Tuple, OrderedSet{Match}}
+    const left::Dict{Tuple, Bucket}
+    const right::Dict{Tuple, Bucket}
 end
 
 """
@@ -126,8 +164,7 @@ matches. The left matches are added as they are passed to the node.
 function JoinMemory(left::Union{JoinNode, Nothing}, right::Union{MatchNode, Nothing})
     variables = isnothing(right) ? Symbol[] :
                 intersect(right.precondition.clause.match_variables, bound_variables(left))
-    memory = JoinMemory(variables, Dict{Tuple, OrderedSet{Match}}(),
-                        Dict{Tuple, OrderedSet{Match}}())
+    memory = JoinMemory(variables, Dict{Tuple, Bucket}(), Dict{Tuple, Bucket}())
     isnothing(right) || foreach(match -> remember!(memory.right, memory, match), right.matches)
     return memory
 end
@@ -144,11 +181,11 @@ function join_key(memory::JoinMemory, match::Match)
     return Tuple(match.bindings[v] for v in variables)
 end
 
-"Add `match` to its set in `side`, the left or right index of `memory`."
+"Add `match` to its bucket in `side`, the left or right index of `memory`."
 remember!(side::Dict, memory::JoinMemory, match::Match) =
-    (push!(get!(OrderedSet{Match}, side, join_key(memory, match)), match); nothing)
+    add_to_bucket!(side, join_key(memory, match), match)
 
-"Remove `match` from its set in `side`, the left or right index of `memory`."
+"Remove `match` from its bucket in `side`, the left or right index of `memory`."
 forget!(side::Dict, memory::JoinMemory, match::Match) =
     delete_from_bucket!(side, join_key(memory, match), match)
 
@@ -172,16 +209,16 @@ A join node for a precondition that binds variables.
 - `right::Union{MatchNode, Nothing}`: the match node, or nothing
 - `join_functions::Vector{Function}`: the constraint functions checked for each join
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
-- `by_right::Dict{Int64, OrderedSet{Match}}`: the matches joined from each right match, by
+- `by_right::Dict{Int64, Bucket}`: the matches joined from each right match, by
   the sequence number of its assertion or goal, which is the first element of a joined
   match (see [`right_seq`](@ref Retiform.right_seq))
-- `by_left::Dict{Vector{Int64}, OrderedSet{Match}}`: the matches joined from each left
+- `by_left::Dict{Vector{Int64}, Bucket}`: the matches joined from each left
   match, by the sequence numbers of its elements, which are the rest of a joined match's
   elements
 - `memory::JoinMemory`: the node's inputs, indexed for joining
 
-The two indexes let a retraction find the matches it removes without searching. Each set
-keeps its matches in the order they were added. The initial join node, which has no
+The two indexes let a retraction find the matches it removes without searching. Each
+[`Bucket`](@ref Retiform.Bucket) keeps its matches in the order they were added. The initial join node, which has no
 inputs, is not indexed.
 """
 struct BindingJoinNode <: JoinNode
@@ -192,15 +229,15 @@ struct BindingJoinNode <: JoinNode
     right::Union{MatchNode, Nothing}
     join_functions::Vector{Function}
     edge_weights::Dict{AbstractNode, Int64}
-    by_right::Dict{Int64, OrderedSet{Match}}
-    by_left::Dict{Vector{Int64}, OrderedSet{Match}}
+    by_right::Dict{Int64, Bucket}
+    by_left::Dict{Vector{Int64}, Bucket}
     memory::JoinMemory
 
     function BindingJoinNode(id, successors, matches, left, right, join_functions,
                              edge_weights)
         node = new(id, successors, matches, left, right, join_functions, edge_weights,
-                   Dict{Int64, OrderedSet{Match}}(),
-                   Dict{Vector{Int64}, OrderedSet{Match}}(),
+                   Dict{Int64, Bucket}(),
+                   Dict{Vector{Int64}, Bucket}(),
                    JoinMemory(left, right))
         foreach(match -> index_match!(node, match), matches)
         return node
@@ -436,8 +473,8 @@ forget_right!(node::JoinNode, match::Match) = forget!(node.memory.right, node.me
 
 function index_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing # the initial join node
-    push!(get!(OrderedSet{Match}, node.by_right, right_seq(match)), match)
-    push!(get!(OrderedSet{Match}, node.by_left, left_key(match)), match)
+    add_to_bucket!(node.by_right, right_seq(match), match)
+    add_to_bucket!(node.by_left, left_key(match), match)
     return nothing
 end
 
@@ -462,11 +499,19 @@ function unindex_match!(node::BindingJoinNode, match::Match)
     return nothing
 end
 
-"Delete `match` from the set for `key` in `index`, and delete the set if it is then empty."
-function delete_from_bucket!(index::Dict, key, match::Match)
+"""
+Delete `match` from the bucket for `key` in `index`, keeping the others in order, and
+delete the bucket if it is then empty.
+"""
+function delete_from_bucket!(index::Dict{K, Bucket}, key, match::Match) where {K}
     bucket = get(index, key, nothing)
     isnothing(bucket) && return nothing
-    delete!(bucket, match)
+    if bucket isa Vector{Match}
+        i = findfirst(m -> isequal(m, match), bucket)
+        isnothing(i) || deleteat!(bucket, i)
+    else
+        delete!(bucket, match)
+    end
     isempty(bucket) && delete!(index, key)
     return nothing
 end
@@ -474,7 +519,7 @@ end
 """
     take_bucket!(index::Dict, key)
 
-Remove the set for `key` from `index` and return it, or an empty tuple if there is none.
-The caller can then remove its matches from the node, which no longer changes the set.
+Remove the bucket for `key` from `index` and return it, or an empty tuple if there is none.
+The caller can then remove its matches from the node, which no longer changes the bucket.
 """
 take_bucket!(index::Dict, key) = something(pop!(index, key, nothing), ())
