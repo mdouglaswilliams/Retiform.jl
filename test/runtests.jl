@@ -479,6 +479,23 @@ using Test
             p(_x)
         end))
         @test e isa ArgumentError && contains(e.msg, "Neither <= nor =>")
+        # A backward rule has exactly one goal, which is a plain pattern
+        for goals in ((:(p(_x)), :(q(_x))), (:(no(p(_x))),), (:(_f = p(_x)),), (:(p(_x > 1)),))
+            rule = :(Retiform.@rule (r, rules) begin
+                $(goals...)
+                <=
+                r(_x)
+            end)
+            @test expansion_error(rule) isa ArgumentError
+        end
+        Retiform.@rule (backward, rules) begin
+            p(_x)
+            <=
+            r(_x)
+            =>
+            nothing
+        end
+        @test rules.rules[end].direction === :backward && rules.rules[end].preconditions[1].goal
         # A constraint can't use a variable of a later clause, or of an existential one
         for clauses in ((:(p(_x > _y)), :(q(_y))), (:(no(p(_z))), :(q(_x > _z))))
             rule = :(Retiform.@rule (r, rules) begin

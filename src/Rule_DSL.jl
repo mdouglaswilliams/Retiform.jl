@@ -631,6 +631,19 @@ macro rule(spec, body)
         end
     end
 
+    # A backward rule has exactly one goal, before <=, and it is a plain pattern
+    if !isnothing(ndx_1)
+        goals = filter(clause -> clause.goal, clauses)
+        length(goals) == 1 ||
+            throw(ArgumentError("A backward rule must have exactly one goal before <=, " *
+                                "given $(length(goals))"))
+        goal = only(goals)
+        isnothing(goal.existential) && isnothing(goal.variable) &&
+            isempty(goal.match_constraints) && isempty(goal.join_constraints) ||
+            throw(ArgumentError("A goal cannot be existential, bind a variable to its " *
+                                "fact, or have constraints: $(goal.pattern)"))
+    end
+
     # Build the action function
     action = isnothing(ndx_2) ? nothing :
              Expr(:->, Expr(:tuple, action_variables...),
