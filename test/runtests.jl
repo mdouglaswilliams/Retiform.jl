@@ -2084,6 +2084,118 @@ using Test
         @test check_error(:(Retiform.@check p(_x > 1))) isa ArgumentError
         @test check_error(:(Retiform.@check no(p(_x)))) isa ArgumentError
         @test check_error(:(Retiform.@check _f = p(_x))) isa ArgumentError
+
+        # A retracted proved fact stays retracted until something wants it again, so a
+        # forward rule that consumes it runs once rather than forever
+        consumed = Ref(0)
+        rules = Retiform.Ruleset(:consume)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+        end
+        Retiform.@rule (consume, rules) begin
+            _f = g(_x)
+            =>
+            consumed[] += 1
+            Retiform.retract(_f)
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=50)
+            @test consumed[] == 1
+        end
+
+        # Modifying a proved fact doesn't bring the old fact back
+        cheered = Ref(0)
+        rules = Retiform.Ruleset(:modify)
+        Retiform.@template rules status(name, mood)
+        Retiform.@rule (bad_mood, rules) begin
+            status(name=_n, mood=bad)
+            <=
+            tired(_n)
+        end
+        Retiform.@rule (cheer_up, rules) begin
+            _s = status(name=_n, mood=bad)
+            =>
+            cheered[] += 1
+            Retiform.@modify _s mood=good
+        end
+        Retiform.@facts (initial, rules) begin
+            tired(al)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=50)
+            moods = [a.fact.arguments.mood for a in values(inference.working_memory)
+                     if a.fact.predicate === :status]
+            @test moods == [:good]
+            @test cheered[] == 1
+        end
+
+        # A retracted proved fact is proved again when a rule wants it again
+        wanted = Any[]
+        rules = Retiform.Ruleset(:again)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+        end
+        Retiform.@rule (wants_g, rules) begin
+            w(_x)
+            g(_x)
+            =>
+            push!(wanted, _x)
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            w = Retiform.@posit w(1)
+            Retiform.start_inference()
+            Retiform.retract(inference.assertion_index[Retiform.Fact(:g, (1,))])
+            Retiform.retract(w)
+            Retiform.start_inference()
+            @test wanted == [1]
+            Retiform.@posit w(1)
+            Retiform.start_inference()
+            @test wanted == [1, 1]
+        end
+
+        # A backward rule's action that stops the inference ends the query, which returns
+        # the answers so far
+        rules = Retiform.Ruleset(:stops)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+            =>
+            Retiform.succeed()
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            @test Retiform.@check(g(_x)) == [bind(:_x => 1)]
+            @test !inference.running
+        end
+
+        # A query is checked against the predicate's template
+        rules = Retiform.Ruleset(:query_template)
+        Retiform.@template rules person(name, age=0)
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test_throws ArgumentError Retiform.@check person(bob, 0)
+            @test_throws ArgumentError Retiform.@check person(nam=_n)
+        end
     end
 
     @testset "Templates" begin
@@ -2574,7 +2686,7 @@ using Test
         end
 
         # Return whether every match of a backward rule is either on the agenda or has proved
-        # its fact, which is in working memory
+        # its fact. If the fact has been retracted, the match waits to be wanted again.
         function proved_consistent(inference)
             all(inference.rule_nodes) do node
                 node.rule.direction === :backward || return true
@@ -2582,9 +2694,7 @@ using Test
                 all(node.join_node.matches) do m
                     fact = (pattern -> Fact(pattern.predicate, pattern.arguments))(
                         Retiform.substitute(goal, m.bindings))
-                    m in node.matches ||
-                        haskey(inference.assertion_index, fact) &&
-                        m in get(node.spent, fact, Retiform.Match[])
+                    m in node.matches || m in get(node.spent, fact, Retiform.Match[])
                 end
             end
         end

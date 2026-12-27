@@ -339,8 +339,14 @@ forward instance, whatever their priorities. So a forward rule doesn't act on wh
 known yet, such as `no(bad_mood(_x))` before `bad_mood` has been proved. The strategy
 orders backward instances among themselves, as for forward ones.
 
-A fact a backward rule proved, and that is retracted, is proved again if the rule still
-matches.
+A fact a backward rule proved, and that is retracted, stays retracted until it is wanted
+again, by a query or by a new match of a rule's preconditions. It is then proved again if
+the rule still matches. So a forward rule that retracts a proved fact, or modifies it,
+runs once, rather than getting the fact back at once.
+
+If a backward rule's action stops the inference, with [`succeed`](@ref), [`fail`](@ref),
+or [`stop_simulation`](@ref), during a query, the query stops and returns the answers so
+far.
 
 With the trace on, `+++ goal: <pattern>` shows a goal being posted, and `>>>` the facts
 that rules prove. `--- skip <instance>: <variable> is unbound` shows a backward instance

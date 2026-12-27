@@ -301,10 +301,15 @@ true, and an empty vector if nothing matches.
 4. Return the distinct bindings of the pattern over working memory, as every fact proved
    is asserted
 
-Throw an `ArgumentError` if called from a rule action.
+Throw an `ArgumentError` if called from a rule action, or if the pattern doesn't fit the
+template of its predicate. If a backward rule's action stops the inference, with
+[`succeed`](@ref), [`fail`](@ref), or [`stop_simulation`](@ref), the query stops running
+rules and returns the answers so far.
 """
 function check(pattern::Pattern, inference::Inference=active_inference())::Vector{Bindings}
     inference.running && throw(ArgumentError("@check can't be used inside a rule action"))
+    template = get(inference.templates, pattern.predicate, nothing)
+    isnothing(template) || check_pattern(template, pattern)
     @inference inference begin
         begin_inference!(inference)
         post_goal!(pattern)
@@ -317,6 +322,9 @@ function check(pattern::Pattern, inference::Inference=active_inference())::Vecto
                 isnothing(rule_instance) && break
                 run_instance!(inference, rule_instance)
             end
+        catch e
+            isa(e, StopSimulation) || rethrow()
+            @inference_trace("--- End Inference (status = $(e.status)) ---")
         finally
             inference.running = false
         end
@@ -413,8 +421,6 @@ function remove_assertion(assertion::Assertion)
                           ())
         unmatch(match_node, assertion)
     end
-    # Let the backward rules that proved the fact prove it again
-    reprove!(inference, assertion.fact)
     return nothing
 end
 
@@ -935,6 +941,7 @@ function send_goals!(inference::Inference)
     pending = inference.pending_goals
     while !isempty(pending)
         goal = popfirst!(pending)
+        reprove!(inference, goal)
         key = canonical_goal(goal)
         haskey(inference.goals, key) && continue
         assertion = Assertion(inference.next_goal_seq, Fact(goal.predicate, goal.arguments),
@@ -1728,19 +1735,25 @@ function run_instance!(inference::Inference, rule_instance::RuleInstance)
 end
 
 """
-    reprove!(inference::Inference, fact::Fact)
+    reprove!(inference::Inference, goal::Pattern)
 
-Put the spent matches of backward rules that proved `fact` back on the agenda, as new
-instances, if they still match, so that a retracted fact can be proved again.
+Put back on the agenda, as new instances, the spent matches of backward rules that proved a
+fact that matches `goal` and has since been retracted, if they still match, so that the
+fact can be proved again. This is done when the goal is wanted again, rather than when the
+fact is retracted, so that a rule that consumes a proved fact doesn't get it back at once.
 """
-function reprove!(inference::Inference, fact::Fact)
+function reprove!(inference::Inference, goal::Pattern)
     for rule_node in inference.rule_nodes
-        matches = pop!(rule_node.spent, fact, nothing)
-        isnothing(matches) && continue
-        for match in matches
-            match in rule_node.join_node.matches || continue
-            haskey(rule_node.instances, match) && continue
-            propagate_match(match, rule_node.join_node, rule_node)
+        isempty(rule_node.spent) && continue
+        for (fact, matches) in collect(rule_node.spent)
+            haskey(inference.assertion_index, fact) && continue
+            isnothing(unify(goal, fact)) && continue
+            delete!(rule_node.spent, fact)
+            for match in matches
+                match in rule_node.join_node.matches || continue
+                haskey(rule_node.instances, match) && continue
+                propagate_match(match, rule_node.join_node, rule_node)
+            end
         end
     end
     return nothing

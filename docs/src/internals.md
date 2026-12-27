@@ -142,8 +142,10 @@ dropped with it.
 Running a backward rule instance asserts its goal, with its bindings filled in, and then
 runs its action. If the goal still has a variable, the instance proves nothing. The rule
 node keeps the matches of its instances that have run, by the fact each proved, in
-`spent`. When the fact is retracted, the matches that still hold go back on the agenda, so
-that the fact can be proved again.
+`spent`. When the fact has been retracted and a goal that matches it is sent again, the
+matches that still hold go back on the agenda, so that the fact can be proved again. Doing
+this when the goal is wanted, rather than when the fact is retracted, keeps a rule that
+consumes a proved fact from getting it back at once.
 
 The docstrings of the internal names are on two pages: [Internal API:
 Language](internal_api.md) and [Internal API: Engine](internal_api_engine.md).
