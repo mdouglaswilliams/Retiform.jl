@@ -128,7 +128,7 @@ An argument can carry a constraint, which must be true for the pattern to match:
 | Form | Example | Meaning |
 |------|---------|---------|
 | a comparison | `_x > 3`, `1 < _x < 5`, `_peg !== :right` | short for the next form |
-| `_v:(<expression>)` | `_n:(_n % 3 === 0)` | `_v` matches if the Boolean expression is true |
+| `_v:(<expression>)` | `_n:(_n % 3 == 0)` | `_v` matches if the Boolean expression is true |
 
 A constraint can use variables bound by earlier preconditions of the same rule, such as
 `ring(_size_1 < _size, _from)`. It can't use a variable bound by a later precondition, or

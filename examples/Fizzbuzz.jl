@@ -14,7 +14,7 @@ end
 
 @rule (fizz, fizzbuzz_ruleset) begin
     _step = step(classify)
-    number(_n:(_n % 3 === 0))
+    number(_n:(_n % 3 == 0))
   =>
     println("FIZZ")
     @replace(_step, step(increment))
@@ -22,7 +22,7 @@ end
 
 @rule (buzz, fizzbuzz_ruleset) begin
     _step = step(classify)
-    number(_n:(_n % 5 === 0))
+    number(_n:(_n % 5 == 0))
   =>
     println("BUZZ")
     @replace(_step, step(increment))
@@ -30,8 +30,8 @@ end
 
 @rule (fizzbuzz, fizzbuzz_ruleset) begin
     _step = step(classify)
-    number(_n:(_n % 3 === 0))
-    number(_n:(_n % 5 === 0))
+    number(_n:(_n % 3 == 0))
+    number(_n:(_n % 5 == 0))
     =>
     println("FIZZBUZZ")
     @replace(_step, step(increment))

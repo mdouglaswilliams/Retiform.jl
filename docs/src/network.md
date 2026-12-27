@@ -67,14 +67,14 @@ The network of `examples/Ancestors.jl`:
 
 The network of `examples/Fizzbuzz.jl`:
 
-![The Fizz Buzz rule network. R1, initialize, is attached to J1. J2 joins J1 with M1, _step = step(classify), and the edge from J1 to J2 is labeled 4, for the four rules that share it. From J2, fizz is reached through J3 with M2, number(_n) with the constraint _n % 3 === 0; buzz through J4 with M3, number(_n) with _n % 5 === 0; fizzbuzz through J5 and J6 with M4 and M5, which repeat those two constraints; and number through J7 with M6, number(_n). J8 joins J1 with M7, _step = step(increment), on an edge labeled 2. From J8, increment is reached through J9 with M8, _number = number(_n), and terminate through J10 with M9, _number = number(100).](figures/fizzbuzz.dot.png)
+![The Fizz Buzz rule network. R1, initialize, is attached to J1. J2 joins J1 with M1, _step = step(classify), and the edge from J1 to J2 is labeled 4, for the four rules that share it. From J2, fizz is reached through J3 with M2, number(_n) with the constraint _n % 3 == 0; buzz through J4 with M3, number(_n) with _n % 5 == 0; fizzbuzz through J5 and J6 with M4 and M5, which repeat those two constraints; and number through J7 with M6, number(_n). J8 joins J1 with M7, _step = step(increment), on an edge labeled 2. From J8, increment is reached through J9 with M8, _number = number(_n), and terminate through J10 with M9, _number = number(100).](figures/fizzbuzz.dot.png)
 
 - The four rules of the `classify` step, `fizz`, `buzz`, `fizzbuzz`, and `number`, all
   begin with `_step = step(classify)`. They share `M1` and `J2`, and the `4` on the edge
   into `J2` counts them. The two rules of the `increment` step, `increment` and
   `terminate`, share `M7` and `J8` in the same way.
-- `fizz` and `buzz` each test the number with a match constraint, `_n % 3 === 0` in `M2`
-  and `_n % 5 === 0` in `M3`.
+- `fizz` and `buzz` each test the number with a match constraint, `_n % 3 == 0` in `M2`
+  and `_n % 5 == 0` in `M3`.
 - `fizzbuzz` has the same two constraints, but its own match nodes, `M4` and `M5`. Each
   constraint is compiled to a function of its own, and a match node with constraints is
   only shared by rules that use the same constraint functions. Its two `number`
