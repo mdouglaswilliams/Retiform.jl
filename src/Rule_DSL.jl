@@ -40,11 +40,11 @@ count_operators(::Any) = 0
 """
     count_operators(expr::Expr)
 
-Default returns the count of the operators for Expr arguments.
+Returns the count of the operators for Expr arguments.
 
 For Exprs found in rule patterns, we are interested in calls and comparisons.
 Calls can either be a constraint function (:(...)), a pattern - including
-existential patterns, or (recursively) a known operator. A compasison is a
+existential patterns, or (recursively) a known operator. A comparison is a
 sequence of comparisons.
 """
 function count_operators(expr::Expr)
@@ -291,7 +291,8 @@ Represents a rule in a ruleset.
 - `direction::Symbol`: one of :forward or :backward
 - `pragmas::IdDict{Symbol, Any}`: a dictionary of rule pragmas
 - `preconditions::Vector{Precondition}`: a list of the rule preconditions
-- `action::Function`: the function implementing the rule action
+- `action::Union{Function, Nothing}`: the function implementing the rule action, or nothing
+  if the rule has no actions
 - `priority::Int64`: the rule priority
 - `specificity::Int64`: the specificity measure for the rule
 - `order::Int64`: the position of the rule in its ruleset, starting at 1
@@ -566,7 +567,7 @@ end
 Define a rule. If the ruleset already has a rule with this name, the new definition
 replaces it and keeps its position.
 
-# Fields
+# Arguments
 - <rule name>: the name of the rule (not evaluated)
 - <ruleset>: the ruleset to which to add the rule (evaluated)
 - <symbol> = <value>: a pragma, such as `priority = 10` (the value is evaluated)
@@ -655,10 +656,10 @@ end
 
 Specify a list of initial facts that are asserted when the ruleset is activated.
 
-# Fields
+# Arguments
 - <name>: the name of the set of facts, which is currently unused
   (not evaluated)
-- <ruleset>: the ruleset to which to add the rule (evaluated)
+- <ruleset>: the ruleset to which to add the facts (evaluated)
 - <fact>...: the initial facts (not evaluated), each with either positional arguments,
   such as `parent(bob, al)`, or fields, such as `person(name=bob, age=42)`
 

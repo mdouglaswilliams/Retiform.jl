@@ -138,8 +138,9 @@ Base.hash(x::Fact, h::UInt) = hash(x.arguments, hash(x.predicate, hash(Fact, h))
     isfact(x)
 
 Return `true` if `x` is a well-formed [`Fact`](@ref): its predicate and any field names are
-not wildcards or variables, and every argument is a number, a string, a symbol that is not
-a wildcard or variable, or `nothing` for a field that has no value.
+not wildcards or variables, and every argument is a number, a Bool, a string, a symbol
+that is not a wildcard or variable, or `nothing`, which signifies that the argument has no
+value.
 
 # Examples
 ```jldoctest

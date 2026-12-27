@@ -292,8 +292,9 @@ The final node for a rule, whose matches are the complete matches of its precond
 - `matches::OrderedSet{Match}`: the current matches
 - `join_node::JoinNode`: the last join node for the rule
 - `rule::Rule`: the rule
-- `instances::Dict{Match, RuleInstance}`: the rule instance on the agenda for each match,
-  so that it can be found without searching the agenda
+- `instances::Dict{Match, Any}`: the rule instance on the agenda for each match, so that
+  it can be found without searching the agenda. The values are `RuleInstance`s, which is
+  defined after `RuleNode`.
 """
 struct RuleNode <: AbstractNode
     id::String

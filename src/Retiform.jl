@@ -87,25 +87,37 @@ function greet()
 end
 
 """
-     StopSimulation <: Exception
+    StopSimulation <: Exception
 
-An exception used to signal that the current simulation is to stop execution of
+An exception used to signal that the current inference is to stop execution of
 its main loop.
 """
 struct StopSimulation <: Exception
     status::Union{Nothing, Bool}
 end
 
-"""Stop execution of the current simulation with an optional return status. The
-status defaults to nothing."""
+"""
+    stop_simulation(status::Union{Nothing, Bool}=nothing)
+
+Stop execution of the current inference with an optional return status. The
+status defaults to nothing.
+"""
 stop_simulation(status::Union{Nothing, Bool}=nothing) = throw(StopSimulation(status))
 
-"""Stop execution of the current simulation and set the return status to true
-to indicate success."""
+"""
+    succeed()
+
+Stop execution of the current inference and set the return status to true
+to indicate success.
+"""
 succeed() = throw(StopSimulation(true))
 
-"""Stop execution of the current simulation and set the return status to false
-to indicate failure."""
+"""
+    fail()
+
+Stop execution of the current inference and set the return status to false
+to indicate failure.
+"""
 fail() = throw(StopSimulation(false))
 
 end # module Retiform
