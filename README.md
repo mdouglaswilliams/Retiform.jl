@@ -100,12 +100,12 @@ each of them.
 
 ## Documentation
 
-The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has a
-tutorial, a reference for the rule language, a walk-through of the examples, the API
-reference, and notes on how the engine works. It describes the latest release; the
+The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has an
+introduction to rule-based inference, a tutorial, a reference for the rule language, a
+walk-through of the examples, the rule networks of three of them, the API reference, and
+notes on how the engine works. It describes the latest release; the
 [development version](https://mdouglaswilliams.github.io/Retiform.jl/dev/) describes the
-`main` branch, and also has an introduction to rule-based inference and the rule networks
-of three of the examples. It is built with
+`main` branch. It is built with
 [Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this
 folder:
 
