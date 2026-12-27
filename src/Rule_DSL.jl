@@ -23,6 +23,15 @@ const operator_symbols =
     ]
 
 """
+    const existential_symbols
+
+The existentials of the rule language, each mapped to the existential the engine uses.
+`notany` is another name for `no`.
+"""
+const existential_symbols =
+    Dict(:no => :no, :notany => :no, :any => :any, :all => :all, :notall => :notall)
+
+"""
     is_operator(symbol)::Bool
 
 Returns true if `symbol` is an operator.
@@ -60,7 +69,7 @@ function count_operators(expr::Expr)
             return 1 + sum(count_operators, expr.args)
         end
         # Existential pattern
-        if expr.args[1] in [:no, :all]
+        if haskey(existential_symbols, expr.args[1])
             return count_operators(expr.args[2])
         end
         # Pattern (probably)
@@ -471,11 +480,11 @@ the cumulative arguments for the action function, unless it is existential.
 function parse_clause(expr, goal::Bool, action_variables::Vector{Symbol})
     variable = nothing
     existential = nothing
-    if isa(expr, Expr) && expr.head === :call && expr.args[1] in (:no, :all)
+    if isa(expr, Expr) && expr.head === :call && haskey(existential_symbols, expr.args[1])
         # <existential>(<pattern>)
         length(expr.args) == 2 ||
             throw(ArgumentError("Expected one pattern in $expr"))
-        existential = expr.args[1]
+        existential = existential_symbols[expr.args[1]]
         pattern = parse_pattern(expr.args[2])
     elseif isa(expr, Expr) && expr.head === :(=)
         # <variable> = <pattern>
@@ -576,7 +585,8 @@ replaces it and keeps its position.
 
 # Clauses
 - pragma(<symbol> = <value>)
-- <existential>(<pattern>)
+- <existential>(<pattern>), where the existential is `no` (or `notany`), `any`, `all`, or
+  `notall`
 - <variable> = <pattern>
 - <pattern>
 

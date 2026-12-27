@@ -59,7 +59,8 @@ bob is a grandparent of ann
 - [`Ruleset`](@ref), [`@rule`](@ref), [`@facts`](@ref), and [`@template`](@ref) define
   rulesets, their rules and initial facts, and the fields of facts.
 - Patterns match facts by position or by field, with variables (`_x`), wildcards (`_` and
-  `__`), constraints, and the `no` and `all` existential patterns.
+  `__`), constraints, and the `no`, `notany`, `any`, `all`, and `notall` existential
+  patterns.
 
 # The engine
 - [`@inference`](@ref) runs code in a new inference environment, or in a given one.

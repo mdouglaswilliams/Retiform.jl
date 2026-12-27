@@ -40,10 +40,14 @@ nodes that facts flow through:
   It keeps the combinations in which shared variables have the same value and the join
   constraints hold. The first join node of every rule starts from the inference's initial
   join node, which holds one empty match.
-- An **existential join node** ([`Retiform.ExistentialJoinNode`](@ref)) handles `no`
-  and `all`. For each left match, it counts the right matches that join with it, in a
-  [`Retiform.Counts`](@ref). It passes the left match on, or withdraws it, as the count
-  crosses zero for `no`, or reaches the number of facts in the match node for `all`.
+- An **existential join node** ([`Retiform.ExistentialJoinNode`](@ref)) handles `no`,
+  `any`, `all`, and `notall`; the parser turns `notany` into `no`. For each left match,
+  it counts the right matches that join with it, in a [`Retiform.Counts`](@ref), and
+  compares the count with zero, or with the number of facts with the pattern's predicate
+  that reach the match node. It passes the left match on while the existential holds:
+  `no` while the count is zero, `any` while it isn't, `all` while it equals the number of
+  facts, and `notall` while it is less. It withdraws the left match when the existential
+  stops holding.
 - A **rule node** ([`Retiform.RuleNode`](@ref)) receives the complete matches for a rule,
   and puts a [`Retiform.RuleInstance`](@ref) for each on the agenda.
 
@@ -57,8 +61,9 @@ sides bind. A new match is only compared with the matches on the other side that
 same values, rather than with all of them, so a join on a shared variable takes time in
 proportion to the matches it finds. The comparison still checks the values, as `true` and
 `1` have the same index but do not join. With no shared variables, every match is
-compared, as before. An existential join node uses the index for `no`, but `all` must look
-at every left match, as each change to its match node changes the number it compares with.
+compared, as before. An existential join node uses the index for `no` and `any`, but `all`
+and `notall` must look at every left match, as each change to its match node changes the
+number they compare with.
 
 A match node adds a match to the memories of all the join nodes it feeds before passing it
 to any of them, and removes one from all of them first too. A rule can use one match node

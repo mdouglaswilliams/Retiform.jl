@@ -234,7 +234,7 @@ variables for later preconditions.
 - `right::Union{MatchNode, Nothing}`: the match node, or nothing
 - `join_functions::Vector{Function}`: the constraint functions checked for each join
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
-- `existential::Symbol`: the existential, `:no` or `:all`
+- `existential::Symbol`: the existential, `:no`, `:any`, `:all`, or `:notall`
 - `counts::Counts`: the match counts for the existential pattern
 - `memory::JoinMemory`: the node's inputs, indexed for joining
 """

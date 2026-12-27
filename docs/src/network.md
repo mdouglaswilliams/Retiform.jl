@@ -34,7 +34,7 @@ Each node is numbered in the order it was created, with a letter for its kind:
 | Node | Shape | What it does |
 |------|-------|--------------|
 | Match node, `M` | box | Tests each fact with its predicate against the pattern of one precondition, and keeps the facts that match. Its label shows the pattern, with `_v =` in front if the rule binds the fact to a variable, and any match constraints on the lines below. |
-| Join node, `J` | oval | Combines each match from the join node before it with each fact from its match node, and keeps the combinations in which variables they share have the same values. Any join constraints are on the lines below. `(no)` or `(all)` marks a join node for a `no` or `all` precondition. |
+| Join node, `J` | oval | Combines each match from the join node before it with each fact from its match node, and keeps the combinations in which variables they share have the same values. Any join constraints are on the lines below. `(no)`, `(any)`, `(all)`, or `(notall)` marks a join node for an existential precondition, with `(no)` for `notany` too. |
 | Rule node, `R` | pentagon, pointing down | Receives the complete matches for a rule, and puts a rule instance for each on the agenda. |
 
 A few things are the same in every graph:

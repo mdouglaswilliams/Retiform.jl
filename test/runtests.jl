@@ -389,6 +389,22 @@ using Test
         @test rules.rules[end].preconditions[2].clause.join_variables == [:_x]
         @test Retiform.apply(rules.rules[end], [1]) == 1
 
+        # notany is another name for no, and any and notall are existentials too. Their
+        # operators count towards a rule's specificity.
+        Retiform.@rule (existentials, rules) begin
+            notany(p(_x, _z))
+            any(q(_x, _z > 1))
+            notall(r(_z:(_z < 2 || _z > 5)))
+            s(_x)
+            =>
+            _x
+        end
+        @test [p.existential for p in rules.rules[end].preconditions] ==
+              [:no, :any, :notall, nothing]
+        @test rules.rules[end].preconditions[4].clause.join_variables == [:_x]
+        @test [Retiform.count_operators(:($e(p(_x > 1, _y:(_y < 2 || _y > 5)))))
+               for e in (:no, :notany, :any, :all, :notall)] == fill(4, 5)
+
         # A join function takes the joined bindings, and only looks up the variables its
         # constraint uses. The join variables still include the assertion variable.
         Retiform.@rule (joins, rules) begin
@@ -449,7 +465,8 @@ using Test
         for clause in (:(_x > 3), :(!p(_x)), :(_x(bob)), :(p(:bob)), :(p(1 + 1)),
                        :(p(_x:true)), :(p(_a < _x < _b)), :(no(p(_x), q(_x))),
                        :(f = p(_x)), :(pragma(1)), :bob, :(p(_x > _y)),
-                       :(p(_x:(_x < _y))), :(p(__, 1)), :(no(p(_x, __, _))))
+                       :(p(_x:(_x < _y))), :(p(__, 1)), :(no(p(_x, __, _))),
+                       :(any(p(_x), q(_x))), :(notall()), :(notany(p(_x), q(_x))))
             rule = :(Retiform.@rule (r, rules) begin
                 $clause
                 =>
@@ -1220,6 +1237,85 @@ using Test
             @test fired == [:all_positive]
         end
 
+        # any(...) holds while at least one fact joins, and passes on its left match once
+        # however many do. notall(...) holds while at least one fact with the pattern's
+        # predicate does not match or does not join.
+        rules = Retiform.Ruleset(:any_notall)
+        Retiform.@rule (some_q, rules) begin
+            p(_x)
+            any(q(_x, _))
+            =>
+            nothing
+        end
+        Retiform.@rule (not_all_bigger, rules) begin
+            p(_x)
+            notall(q(_, _y:(_y > _x)))
+            =>
+            nothing
+        end
+        Retiform.@rule (not_all_positive, rules) begin
+            p(_)
+            notall(q(_, _y > 0))
+            =>
+            nothing
+        end
+        rule_names(inference) = sort([instance.rule.name
+                                      for queue in values(inference.agenda)
+                                      for instance in queue])
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=0)
+            Retiform.@posit p(1)
+            # With no q facts, any(...) and notall(...) do not hold
+            @test rule_names(inference) == []
+            q_1 = Retiform.@posit q(1, 5)
+            @test rule_names(inference) == [:some_q]
+            q_2 = Retiform.@posit q(1, 6)
+            @test rule_names(inference) == [:some_q]
+            # q(2, 0) does not join with p(1) for some_q, does not join for
+            # not_all_bigger, and does not match for not_all_positive
+            q_3 = Retiform.@posit q(2, 0)
+            @test rule_names(inference) == [:not_all_bigger, :not_all_positive, :some_q]
+            Retiform.retract(q_3)
+            @test rule_names(inference) == [:some_q]
+            Retiform.retract(q_1)
+            @test rule_names(inference) == [:some_q]
+            Retiform.retract(q_2)
+            @test rule_names(inference) == []
+        end
+        # The same, for a ruleset activated after the facts are asserted
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.start_inference(iterations=0)
+            Retiform.@posit p(1)
+            Retiform.@posit q(1, 5)
+            Retiform.@posit q(2, 0)
+            Retiform.activate(rules)
+            @test rule_names(inference) == [:not_all_bigger, :not_all_positive, :some_q]
+        end
+
+        # no(...) and notany(...) of the same pattern share a join node
+        rules = Retiform.Ruleset(:no_notany)
+        Retiform.@rule (with_no, rules) begin
+            p(_x)
+            no(q(_x))
+            =>
+            nothing
+        end
+        Retiform.@rule (with_notany, rules) begin
+            p(_x)
+            notany(q(_x))
+            =>
+            nothing
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            join_nodes = [node.join_node for node in Retiform.active_inference().rule_nodes]
+            @test length(join_nodes) == 2 && join_nodes[1] === join_nodes[2]
+            @test join_nodes[1].existential === :no
+        end
+
         # Activating a ruleset again only activates the rules added to it since, and
         # asserts its initial facts again
         fired = Any[]
@@ -1949,6 +2045,29 @@ using Test
             end
             Retiform.@rule (all_first, rules) begin
                 all(p(_x:(_x > 0)))
+                =>
+                nothing
+            end
+            Retiform.@rule (some_q, rules) begin
+                p(_x)
+                any(q(_x, _))
+                =>
+                nothing
+            end
+            Retiform.@rule (not_all_bigger, rules) begin
+                p(_x)
+                notall(q(_, _y:(_y > _x)))
+                =>
+                nothing
+            end
+            Retiform.@rule (any_first, rules) begin
+                any(b(_))
+                q(_x, _)
+                =>
+                nothing
+            end
+            Retiform.@rule (notall_first, rules) begin
+                notall(p(_x:(_x > 0)))
                 =>
                 nothing
             end

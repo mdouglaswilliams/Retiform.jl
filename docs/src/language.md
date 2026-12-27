@@ -132,7 +132,8 @@ An argument can carry a constraint, which must be true for the pattern to match:
 
 A constraint can use variables bound by earlier preconditions of the same rule, such as
 `ring(_size_1 < _size, _from)`. It can't use a variable bound by a later precondition, or
-by an earlier `no` or `all` pattern: `@rule` throws an `ArgumentError` if it does. Inside a
+by an earlier existential pattern such as `no` or `all`: `@rule` throws an `ArgumentError`
+if it does. Inside a
 constraint, a symbol must be quoted, as in
 `:right`, since the constraint is ordinary Julia code.
 
@@ -171,20 +172,27 @@ active is not changed: activate it again in a new inference to use the new defin
 | `<pattern>` | some fact matches the pattern |
 | `_v = <pattern>` | some fact matches the pattern; `_v` is bound to it, so the action can retract or replace it |
 | `no(<pattern>)` | no fact matches the pattern |
+| `notany(<pattern>)` | no fact matches the pattern, as for `no` |
+| `any(<pattern>)` | at least one fact matches the pattern |
 | `all(<pattern>)` | every fact with the pattern's predicate matches it |
+| `notall(<pattern>)` | at least one fact with the pattern's predicate does not match it |
 
 A rule matches each combination of facts that satisfies all its preconditions at once, and
 runs once for each such combination.
 
-The variables in a `no` or `all` pattern are only visible within that pattern. Variables
-bound by earlier preconditions keep their values in it, so in
+`no`, `notany`, `any`, `all`, and `notall` are the existential patterns. Their variables
+are only visible within the pattern, and they bind no fact, so a rule matches once for
+them, however many facts match. Variables bound by earlier preconditions keep their values
+in them, so in
 
 ```julia
 stock(_item, _count < 5)
 no(order(_item, _))
 ```
 
-the `no` precondition holds when there is no order for that particular item.
+the `no` precondition holds when there is no order for that particular item, and
+`any(order(_item, _))` would hold when there is at least one. As these names mark
+existentials, no precondition can match a fact whose predicate is one of them.
 
 ### Actions
 
@@ -276,4 +284,3 @@ once. If one of its facts is retracted before it runs, it is removed from the ag
 
 - Backward chaining is not implemented. Activating a ruleset with a backward rule throws
   an `ArgumentError`.
-- `no` and `all` are the only existentials.

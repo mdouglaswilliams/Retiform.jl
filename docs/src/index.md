@@ -13,9 +13,9 @@ Retiform
 Version 0.4.1, in early development. The API may change.
 
 - **Works:** forward chaining. This includes rules with variables and constraints, facts
-  and patterns with named fields and templates, the `no` and `all` existential patterns,
-  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
-  network.
+  and patterns with named fields and templates, the `no`, `notany`, `any`, `all`, and
+  `notall` existential patterns, retraction, rule priorities, six agenda strategies,
+  tracing, and graphing the rule network.
 - **Not yet implemented:** backward chaining.
 
 ## Where to go next

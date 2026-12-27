@@ -26,9 +26,9 @@ make an efficient rule network.
 Version 0.4.1, in early development. The API may change.
 
 - **Works:** forward chaining. This includes rules with variables and constraints, facts
-  and patterns with named fields and templates, the `no` and `all` existential patterns,
-  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
-  network.
+  and patterns with named fields and templates, the `no`, `notany`, `any`, `all`, and
+  `notall` existential patterns, retraction, rule priorities, six agenda strategies,
+  tracing, and graphing the rule network.
 - **Not yet implemented:** backward chaining.
 
 ## Installation
@@ -84,7 +84,8 @@ bob is a grandparent of ann
 - `Ruleset`, `@rule`, `@facts`, and `@template` define rulesets, their rules and initial
   facts, and the fields of facts.
 - Patterns match facts by position or by field, with variables (`_x`), wildcards (`_` and
-  `__`), constraints, and the `no` and `all` existential patterns.
+  `__`), constraints, and the `no`, `notany`, `any`, `all`, and `notall` existential
+  patterns.
 
 ## The engine
 
@@ -133,7 +134,6 @@ The [examples](examples) folder has five complete programs. Run each one from th
 
 - Backward chaining is not implemented. Activating a ruleset with a backward rule throws
   an `ArgumentError`.
-- `no` and `all` are the only existentials.
 
 ## Development
 
@@ -143,7 +143,7 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 712 tests. They cover every source file, the engine running complete rulesets,
+There are 728 tests. They cover every source file, the engine running complete rulesets,
 and the output of all five examples. A consistency check also makes 500 runs of random
 assertions and retractions, and compares the result with an inference built from scratch.
 
