@@ -205,7 +205,68 @@ Move ring 3 from left to right
 Move ring 1 from middle to left
 Move ring 2 from middle to right
 Move ring 1 from left to right
-Problem solved</code></pre><p>The program:</p><pre><code class="language-julia hljs"># Towers of Hanoi from Artificial Intelligence: Tools, Techniques,
+Problem solved</code></pre><p>Here it is again for 2 rings, with <code>trace</code> set to <code>true</code>:</p><pre><code class="language-julia hljs">@inference begin
+    active_inference().trace = true
+    activate(towers.towers_rules)
+    for i in 1:2
+        @posit ring($i, left)
+    end
+    start_inference()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">&gt;&gt;&gt; f-1: peg(left)
+&gt;&gt;&gt; f-2: peg(middle)
+&gt;&gt;&gt; f-3: peg(right)
+&gt;&gt;&gt; f-4: ring(1, left)
+&gt;&gt;&gt; f-5: ring(2, left)
+--- Start Inference ---
+==&gt; rule_2(0:1): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+--- 1: rule_2 ---
+&lt;== rule_2(0:1): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+&gt;&gt;&gt; f-6: move(2, left, right)
+==&gt; rule_4(0:2): ([f-4, f-2, f-6], {_size_1=&gt;1(Int64), _peg_1=&gt;left(Symbol), _other=&gt;middle(Symbol), _move=&gt;f-6(Assertion), _size=&gt;2(Int64), _from=&gt;left(Symbol), _to=&gt;right(Symbol)})
+--- 2: rule_4 ---
+&lt;== rule_4(0:2): ([f-4, f-2, f-6], {_size_1=&gt;1(Int64), _peg_1=&gt;left(Symbol), _other=&gt;middle(Symbol), _move=&gt;f-6(Assertion), _size=&gt;2(Int64), _from=&gt;left(Symbol), _to=&gt;right(Symbol)})
+&lt;&lt;&lt; f-6: move(2, left, right)
+==&gt; rule_2(0:3): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+&gt;&gt;&gt; f-7: move(1, left, middle)
+&lt;== rule_2(0:3): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+==&gt; rule_3(0:4): ([f-4, f-7], {_ring=&gt;f-4(Assertion), _move=&gt;f-7(Assertion), _size=&gt;1(Int64), _from=&gt;left(Symbol), _to=&gt;middle(Symbol)})
+--- 3: rule_3 ---
+&lt;== rule_3(0:4): ([f-4, f-7], {_ring=&gt;f-4(Assertion), _move=&gt;f-7(Assertion), _size=&gt;1(Int64), _from=&gt;left(Symbol), _to=&gt;middle(Symbol)})
+Move ring 1 from left to middle
+&lt;&lt;&lt; f-7: move(1, left, middle)
+==&gt; rule_2(0:5): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+&lt;&lt;&lt; f-4: ring(1, left)
+&gt;&gt;&gt; f-8: ring(1, middle)
+--- 4: rule_2 ---
+&lt;== rule_2(0:5): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+&gt;&gt;&gt; f-9: move(2, left, right)
+==&gt; rule_3(0:6): ([f-5, f-9], {_ring=&gt;f-5(Assertion), _move=&gt;f-9(Assertion), _size=&gt;2(Int64), _from=&gt;left(Symbol), _to=&gt;right(Symbol)})
+--- 5: rule_3 ---
+&lt;== rule_3(0:6): ([f-5, f-9], {_ring=&gt;f-5(Assertion), _move=&gt;f-9(Assertion), _size=&gt;2(Int64), _from=&gt;left(Symbol), _to=&gt;right(Symbol)})
+Move ring 2 from left to right
+&lt;&lt;&lt; f-9: move(2, left, right)
+==&gt; rule_2(0:7): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+&lt;&lt;&lt; f-5: ring(2, left)
+&lt;== rule_2(0:7): ([f-5], {_size=&gt;2(Int64), _peg=&gt;left(Symbol)})
+==&gt; rule_2(0:8): ([f-8], {_size=&gt;1(Int64), _peg=&gt;middle(Symbol)})
+&gt;&gt;&gt; f-10: ring(2, right)
+--- 6: rule_2 ---
+&lt;== rule_2(0:8): ([f-8], {_size=&gt;1(Int64), _peg=&gt;middle(Symbol)})
+&gt;&gt;&gt; f-11: move(1, middle, right)
+==&gt; rule_3(0:9): ([f-8, f-11], {_ring=&gt;f-8(Assertion), _move=&gt;f-11(Assertion), _size=&gt;1(Int64), _from=&gt;middle(Symbol), _to=&gt;right(Symbol)})
+--- 7: rule_3 ---
+&lt;== rule_3(0:9): ([f-8, f-11], {_ring=&gt;f-8(Assertion), _move=&gt;f-11(Assertion), _size=&gt;1(Int64), _from=&gt;middle(Symbol), _to=&gt;right(Symbol)})
+Move ring 1 from middle to right
+&lt;&lt;&lt; f-11: move(1, middle, right)
+==&gt; rule_2(0:10): ([f-8], {_size=&gt;1(Int64), _peg=&gt;middle(Symbol)})
+&lt;&lt;&lt; f-8: ring(1, middle)
+==&gt; rule_1(100:11): ([], {})
+&lt;== rule_2(0:10): ([f-8], {_size=&gt;1(Int64), _peg=&gt;middle(Symbol)})
+&gt;&gt;&gt; f-12: ring(1, right)
+--- 8: rule_1 ---
+&lt;== rule_1(100:11): ([], {})
+Problem solved
+--- End Inference (status = true) ---</code></pre><p>The trace shows:</p><ul><li>Each move is planned before it is made. <code>rule_2</code> sets the goal <code>move(2, left, right)</code>, <code>rule_4</code> finds ring 1 in the way and replaces the goal with <code>move(1, left, middle)</code>, and <code>rule_3</code> makes that move.</li><li><code>@replace</code> retracts the old fact and then asserts the new one, and the agenda reacts to each. When <code>rule_4</code> replaces the goal, retracting <code>move(2, left, right)</code> briefly leaves no goal, so an instance of <code>rule_2</code> is added. Asserting <code>move(1, left, middle)</code> removes it again.</li><li>In the same way, the instance of <code>rule_1</code>, <code>rule_1(100:11)</code>, is added when ring 1 leaves the middle peg, since every remaining ring is then on the right peg. It stays on the agenda because ring 1 lands on the right peg too, and with priority 100 it runs next.</li><li>The inference stops with status <code>true</code>, which <code>succeed()</code> gives.</li></ul><p>The program:</p><pre><code class="language-julia hljs"># Towers of Hanoi from Artificial Intelligence: Tools, Techniques,
 # and Applications, Tim O&#39;Shea and Marc Eisenstadt, Harper &amp; Row,
 # 1984, pp.45
 
@@ -862,4 +923,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     greet()
     main()
 end
-</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../network/">The Rule Network »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 27 December 2026 01:17">Sunday 27 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../language/">« The Rule Language</a><a class="docs-footer-nextpage" href="../network/">The Rule Network »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 27 December 2026 01:26">Sunday 27 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
