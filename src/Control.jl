@@ -125,6 +125,7 @@ function assert(assertion::Assertion)::Assertion
     # Propagate match to match nodes for the predicate, logging the agenda changes
     log = AgendaChange[]
     next_instance_seq = inference.next_instance_seq
+    n_pending = length(inference.pending_goals)
     inference.agenda_log = log
     try
         for match_node in get(inference.match_index,
@@ -138,9 +139,14 @@ function assert(assertion::Assertion)::Assertion
             inference.agenda_log = nothing
             undo_agenda_changes!(inference, log)
             inference.next_instance_seq = next_instance_seq
+            # Drop the goals the assertion posted
+            resize!(inference.pending_goals, n_pending)
             throw_constraint_error("while asserting $(assertion.fact), so it was not " *
                                    "asserted")
         end
+        # Send the goals the assertion posted
+        send_goals!(inference)
+        throw_constraint_error("while posting goals for $(assertion.fact)")
     finally
         inference.agenda_log = nothing
     end
@@ -318,6 +324,7 @@ function retract(assertion::Assertion)::Nothing
         return nothing
     end
     remove_assertion(assertion)
+    send_goals!(inference)
     throw_constraint_error("while retracting $(assertion.fact)")
     return nothing
 end
@@ -607,12 +614,21 @@ function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     for rule in ruleset.rules
         rule in active && continue
         activate_rule(rule, inference.initial_join, reuse_nodes)
+        # Left matches already waiting for what a backward rule can prove ask for it
+        rule.direction === :backward &&
+            request_goals!(rule.preconditions[1].match_pattern.predicate)
         if isnothing(error) && !isnothing(inference.constraint_error)
             error = ConstraintError("while activating rule $(rule.name)",
                                     inference.constraint_error...)
         end
         inference.constraint_error = nothing
     end
+    # Send the goals the rules posted
+    send_goals!(inference)
+    if isnothing(error) && !isnothing(inference.constraint_error)
+        error = ConstraintError("while posting goals", inference.constraint_error...)
+    end
+    inference.constraint_error = nothing
     # Assert the ruleset initial facts
     for fact in ruleset.facts
         assert(fact)
@@ -790,6 +806,79 @@ function match_goal(match_node::MatchNode, goal::Assertion)
     bindings = unify_goal(match_node.precondition.match_pattern, pattern)
     isnothing(bindings) && return nothing
     propagate_match_to_successors(Match((goal,), bindings), match_node)
+    return nothing
+end
+
+"""
+    post_goal!(pattern::Pattern)
+
+Post a goal, to be sent through the rule network at the next safe point, by
+[`send_goals!`](@ref Retiform.send_goals!). Goals are queued rather than sent at once, so
+that a match being propagated never sets off another propagation.
+"""
+post_goal!(pattern::Pattern) = (push!(active_inference().pending_goals, pattern); nothing)
+
+"""
+    request_goal!(left_match::Match, join_node::JoinNode)
+
+Post a goal for the pattern of a join node's match node, with the variables the left match
+binds filled in, if a backward rule could prove it. This is how forward rules, and the
+preconditions of backward rules, start backward chaining.
+"""
+function request_goal!(left_match::Match, join_node::JoinNode)
+    right = join_node.right
+    (isnothing(right) || right.precondition.goal) && return nothing
+    pattern = right.precondition.match_pattern
+    nodes = get(active_inference().goal_index, pattern.predicate, nothing)
+    isnothing(nodes) && return nothing
+    goal = substitute(pattern, left_match.bindings)
+    any(node -> !isnothing(unify_goal(node.precondition.match_pattern, goal)), nodes) &&
+        post_goal!(goal)
+    return nothing
+end
+
+"""
+    request_goals!(predicate::Symbol)
+
+Request goals for the left matches already waiting at the join nodes whose match nodes have
+`predicate`, as when a backward rule that can prove it is activated.
+"""
+function request_goals!(predicate::Symbol)
+    for match_node in get(active_inference().match_index, predicate, ())
+        for join_node in match_node.successors
+            join_node isa JoinNode && join_node.right === match_node || continue
+            for left_match in join_node.left.matches
+                request_goal!(left_match, join_node)
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    send_goals!(inference::Inference)
+
+Send the pending goals through the rule network, at a safe point: after an assertion,
+retraction, or activation, or when the inference starts. A goal already posted, up to the
+names of its variables, is not sent again. Each goal is traced as `+++ goal: <pattern>`
+and matched against the goal match nodes for its predicate, which may post more goals, until
+none is left.
+"""
+function send_goals!(inference::Inference)
+    pending = inference.pending_goals
+    while !isempty(pending)
+        goal = popfirst!(pending)
+        key = canonical_goal(goal)
+        haskey(inference.goals, key) && continue
+        assertion = Assertion(inference.next_goal_seq, Fact(goal.predicate, goal.arguments),
+                              Val(:goal))
+        inference.next_goal_seq -= 1
+        inference.goals[key] = assertion
+        @inference_trace("+++ goal: $goal")
+        for match_node in collect(get(inference.goal_index, goal.predicate, ()))
+            match_goal(match_node, assertion)
+        end
+    end
     return nothing
 end
 
@@ -1024,6 +1113,7 @@ existential_candidates(target::ExistentialJoinNode, right_match::Match) =
 Propagate a match from a join node to a binding join node.
 """
 function propagate_match(left_match::Match, source::JoinNode, target::BindingJoinNode)
+    request_goal!(left_match, target)
     memory = target.memory
     remember!(memory.left, memory, left_match)
     # Join it with the right matches with the same key, which are the only ones that can
@@ -1043,6 +1133,7 @@ end
 Propagate a match from a join node to an existential join node.
 """
 function propagate_match(left_match::Match, source::JoinNode, target::ExistentialJoinNode)
+    request_goal!(left_match, target)
     memory = target.memory
     remember!(memory.left, memory, left_match)
     # Get universe count (n) from the match node
@@ -1527,6 +1618,7 @@ function start_inference(inference::Inference=active_inference(); iterations=not
         # already done so
         if isempty(inference.initial_join.matches)
             propagate_match_to_successors(null_match, inference.initial_join)
+            send_goals!(inference)
             throw_constraint_error("while starting the inference")
         end
         # Main loop

@@ -261,11 +261,15 @@ end
 
 Return the variables bound in the matches of a join node. A binding join node adds those of
 its match node to those of the node before it. An existential join node passes on the
-matches of the node before it, so it binds no more.
+matches of the node before it, so it binds no more, and so does a join with a goal match
+node, whose matches bind only the variables the goal fixes.
 """
 bound_variables(::Nothing) = Symbol[]
 bound_variables(node::BindingJoinNode) =
     isnothing(node.right) ? Symbol[] :
+    # A goal match leaves unbound the variables of the rule's goal that the goal does not
+    # fix, so a goal match node binds none for sure
+    node.right.precondition.goal ? bound_variables(node.left) :
     union(bound_variables(node.left), node.right.precondition.clause.match_variables)
 bound_variables(node::ExistentialJoinNode) = bound_variables(node.left)
 

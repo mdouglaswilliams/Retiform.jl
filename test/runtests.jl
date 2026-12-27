@@ -1719,6 +1719,140 @@ using Test
         end
     end
 
+    @testset "Backward chaining" begin
+        # The rules of examples/Simple_Goal_Test.jl, with a forward rule that wants to know
+        # who is in a bad mood
+        function simple_goal_rules(seen)
+            rules = Retiform.Ruleset(:simple_goal)
+            Retiform.@rule (rule_1, rules) begin
+                overworked(_name)
+                <=
+                lecturing(_name)
+                marking_practicals(_name)
+            end
+            Retiform.@rule (rule_2, rules) begin
+                lecturing(alison)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_3, rules) begin
+                marking_practicals(_name)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_4, rules) begin
+                bad_mood(_name)
+                <=
+                overworked(_name)
+            end
+            Retiform.@rule (rule_5, rules) begin
+                bad_mood(_name)
+                <=
+                slept_badly(_name)
+            end
+            Retiform.@rule (wants_bad_mood, rules) begin
+                bad_mood(_who)
+                =>
+                push!(seen, _who)
+            end
+            Retiform.@facts (initial, rules) begin
+                month(february)
+                year(2023)
+            end
+            return rules
+        end
+        # The output of f, with the inference's trace on
+        function traced(f)
+            mktemp() do path, io
+                redirect_stdout(io) do
+                    Retiform.active_inference().trace = true
+                    f()
+                    Retiform.active_inference().trace = false
+                end
+                close(io)
+                read(path, String)
+            end
+        end
+        canonical(goals) = Set(string(goal) for goal in keys(goals))
+
+        # A forward rule that needs bad_mood(_who) posts it as a goal when the inference
+        # starts, and the backward rules post their subgoals in turn. month has no backward
+        # rule, so it is never a goal.
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(simple_goal_rules(Any[]))
+            output = traced(() -> Retiform.start_inference(iterations=0))
+            @test contains(output, "+++ goal: bad_mood(_who)")
+            @test canonical(inference.goals) ==
+                  Set(["bad_mood(_g1)", "overworked(_g1)", "lecturing(_g1)"])
+            # The same goal with other variable names is not posted again
+            Retiform.post_goal!(Pattern(:bad_mood, (:_someone,)))
+            Retiform.send_goals!(inference)
+            @test length(inference.goals) == 3
+            # Goals are held with negative sequence numbers
+            @test all(goal.seq < 0 for goal in values(inference.goals))
+        end
+
+        # Recursive rules post each goal once, so posting ends, even for a cycle of parents
+        rules = Retiform.Ruleset(:ancestors)
+        Retiform.@rule (parent_is_ancestor, rules) begin
+            ancestor(_x, _y)
+            <=
+            parent(_x, _y)
+        end
+        Retiform.@rule (grandparent_is_ancestor, rules) begin
+            ancestor(_x, _z)
+            <=
+            parent(_x, _y)
+            ancestor(_y, _z)
+        end
+        Retiform.@rule (wants_ancestors, rules) begin
+            ancestor(a, _z)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            parent(a, b)
+            parent(b, c)
+            parent(c, a)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=0)
+            @test canonical(inference.goals) ==
+                  Set(["ancestor(a, _g1)", "ancestor(b, _g1)", "ancestor(c, _g1)"])
+        end
+
+        # A goal posted while asserting a fact that fails is dropped with it
+        rules = Retiform.Ruleset(:failing)
+        Retiform.@rule (wants_g, rules) begin
+            n(_x)
+            g(_x)
+            =>
+            nothing
+        end
+        Retiform.@rule (throws, rules) begin
+            n(_x:(_x > 0))
+            =>
+            nothing
+        end
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=0)
+            @test_throws Retiform.ConstraintError Retiform.assert(Fact(:n, (:foo,)))
+            @test isempty(inference.goals) && isempty(inference.pending_goals)
+            Retiform.assert(Fact(:n, (1,)))
+            @test canonical(inference.goals) == Set(["g(1)"])
+        end
+    end
+
     @testset "Templates" begin
         facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
         person(; fields...) = Fact(:person, values(fields))

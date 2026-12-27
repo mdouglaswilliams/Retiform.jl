@@ -26,6 +26,13 @@ struct Assertion
         isfact(fact) || throw(ArgumentError("not a well-formed fact: $fact"))
         new(seq, fact)
     end
+
+    # A posted goal is held as an assertion with a negative sequence number, whose fact may
+    # have variables and wildcards; see send_goals!.
+    function Assertion(seq::Integer, goal::Fact, ::Val{:goal})
+        seq < 0 || throw(ArgumentError("a goal's sequence number must be negative"))
+        new(seq, goal)
+    end
 end
 
 # Assertions are compared with ===, the default, so assertions are equal only if their
