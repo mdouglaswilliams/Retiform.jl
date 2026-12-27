@@ -573,13 +573,28 @@ end
         <action>...
     end
 
+    @rule (<rule name>, <ruleset> [, <symbol> = <value>...]) begin
+        <goal>
+      <=
+        <precondition>...
+    [ =>
+        <action>... ]
+    end
+
 Define a rule. If the ruleset already has a rule with this name, the new definition
 replaces it and keeps its position.
+
+The second form defines a backward rule, which proves its goal when it is wanted, by a
+query with [`@check`](@ref) or by another rule's precondition. When its preconditions
+hold, it asserts the goal with their bindings filled in, and then runs its action, if it
+has one. The goal is a plain pattern: it can't be existential, bind a variable to its
+fact, or have constraints.
 
 # Arguments
 - <rule name>: the name of the rule (not evaluated)
 - <ruleset>: the ruleset to which to add the rule (evaluated)
 - <symbol> = <value>: a pragma, such as `priority = 10` (the value is evaluated)
+- <goal>: for a backward rule, the pattern it proves
 - <precondition>...: the precondition patterns for the rule
 - <action>...: the actions for the rule
 
@@ -591,7 +606,7 @@ replaces it and keeps its position.
 - <pattern>
 
 # Pattern arguments
-- constant - a number, string, symbol, or `nothing`, which matches itself
+- constant - a number, string, symbol, `Bool`, or `nothing`, which matches itself
 - wildcard - matches anything without binding
 - variable - matches anything with binding
 - variable:<boolean expression> - matches anything with binding if the
@@ -629,6 +644,19 @@ macro rule(spec, body)
             goal = !isnothing(ndx_1) && ndx < ndx_1
             push!(clauses, parse_clause(clause, goal, action_variables))
         end
+    end
+
+    # A backward rule has exactly one goal, before <=, and it is a plain pattern
+    if !isnothing(ndx_1)
+        goals = filter(clause -> clause.goal, clauses)
+        length(goals) == 1 ||
+            throw(ArgumentError("A backward rule must have exactly one goal before <=, " *
+                                "given $(length(goals))"))
+        goal = only(goals)
+        isnothing(goal.existential) && isnothing(goal.variable) &&
+            isempty(goal.match_constraints) && isempty(goal.join_constraints) ||
+            throw(ArgumentError("A goal cannot be existential, bind a variable to its " *
+                                "fact, or have constraints: $(goal.pattern)"))
     end
 
     # Build the action function

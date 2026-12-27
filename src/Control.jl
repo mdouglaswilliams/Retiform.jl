@@ -125,6 +125,7 @@ function assert(assertion::Assertion)::Assertion
     # Propagate match to match nodes for the predicate, logging the agenda changes
     log = AgendaChange[]
     next_instance_seq = inference.next_instance_seq
+    n_pending = length(inference.pending_goals)
     inference.agenda_log = log
     try
         for match_node in get(inference.match_index,
@@ -138,9 +139,14 @@ function assert(assertion::Assertion)::Assertion
             inference.agenda_log = nothing
             undo_agenda_changes!(inference, log)
             inference.next_instance_seq = next_instance_seq
+            # Drop the goals the assertion posted
+            resize!(inference.pending_goals, n_pending)
             throw_constraint_error("while asserting $(assertion.fact), so it was not " *
                                    "asserted")
         end
+        # Send the goals the assertion posted
+        send_goals!(inference)
+        throw_constraint_error("while posting goals for $(assertion.fact)")
     finally
         inference.agenda_log = nothing
     end
@@ -259,6 +265,79 @@ macro posit(clause)
 end
 
 """
+    @check(pattern)
+
+Prove `pattern` with the backward rules of the current inference, and return the bindings
+of each distinct answer, as for [`check`](@ref). The pattern is a constant, as in a rule:
+symbols are not evaluated, and `_x` is a pattern variable. Its arguments or fields can't
+have constraints, and it can't be existential or bind a variable to its fact.
+
+```julia
+@check bad_mood(alison)  # [Bindings()] if alison is in a bad mood, and [] otherwise
+@check bad_mood(_who)    # the bindings of _who for each person in a bad mood
+```
+"""
+macro check(expr)
+    clause = parse_clause(expr, false, Symbol[])
+    isnothing(clause.existential) && isnothing(clause.variable) &&
+        isempty(clause.match_constraints) && isempty(clause.join_constraints) ||
+        throw(ArgumentError("@check needs a pattern without constraints, an existential, " *
+                            "or a fact variable, given $expr"))
+    return :(check($(clause.match_pattern)))
+end
+
+"""
+    check(pattern::Pattern, inference::Inference=active_inference())::Vector{Bindings}
+
+Prove `pattern` and return the bindings of each distinct answer, in the order in which the
+facts that give them were asserted: `[null_bindings]` if a pattern without variables is
+true, and an empty vector if nothing matches.
+
+1. Start the inference, if it hasn't started, as [`start_inference`](@ref) does
+2. Post the pattern as a goal, unless it is already posted (goals last for the rest of the
+   inference)
+3. Run backward rule instances until there are none. Forward rule instances wait for
+   the next [`start_inference`](@ref)
+4. Return the distinct bindings of the pattern over working memory, as every fact proved
+   is asserted
+
+Throw an `ArgumentError` if called from a rule action, or if the pattern doesn't fit the
+template of its predicate. If a backward rule's action stops the inference, with
+[`succeed`](@ref), [`fail`](@ref), or [`stop_simulation`](@ref), the query stops running
+rules and returns the answers so far.
+"""
+function check(pattern::Pattern, inference::Inference=active_inference())::Vector{Bindings}
+    inference.running && throw(ArgumentError("@check can't be used inside a rule action"))
+    template = get(inference.templates, pattern.predicate, nothing)
+    isnothing(template) || check_pattern(template, pattern)
+    @inference inference begin
+        begin_inference!(inference)
+        post_goal!(pattern)
+        send_goals!(inference)
+        throw_constraint_error("while posting the goal $pattern")
+        inference.running = true
+        try
+            while true
+                rule_instance = next_instance(inference; backward_only=true)
+                isnothing(rule_instance) && break
+                run_instance!(inference, rule_instance)
+            end
+        catch e
+            isa(e, StopSimulation) || rethrow()
+            @inference_trace("--- End Inference (status = $(e.status)) ---")
+        finally
+            inference.running = false
+        end
+        answers = Bindings[]
+        for assertion in values(inference.working_memory)
+            bindings = unify(pattern, assertion.fact)
+            isnothing(bindings) || bindings in answers || push!(answers, bindings)
+        end
+        return answers
+    end
+end
+
+"""
     posit_arguments(clause)
 
 Return the quoted predicate and the argument expressions of a fact clause for `assert`, as
@@ -305,8 +384,10 @@ Remove the assertion from working memory and propagate the unmatch.
 1. If assertion isn't the one in the index for its fact, warn and return nothing
 2. Trace "<<< f-<sequence>: <fact>"
 3. Remove assertion from the indexes
-4. Propagate unmatch to match nodes for the match nodes
-5. Return nothing
+4. Propagate unmatch to the match nodes for its predicate
+5. Send the goals that the retraction posted; see [`send_goals!`](@ref Retiform.send_goals!)
+6. Throw a [`ConstraintError`](@ref) if a constraint threw an error
+7. Return nothing
 """
 function retract(assertion::Assertion)::Nothing
     inference = active_inference()
@@ -318,6 +399,7 @@ function retract(assertion::Assertion)::Nothing
         return nothing
     end
     remove_assertion(assertion)
+    send_goals!(inference)
     throw_constraint_error("while retracting $(assertion.fact)")
     return nothing
 end
@@ -451,8 +533,9 @@ makes its own functions, and they may use local variables with different values.
 function get_match_node(precondition::Precondition, reuse_nodes::Bool)::Tuple{MatchNode, Bool}
     # Return an existing match node, if found
     inference = active_inference()
-    nodes = get!(Vector{MatchNode}, inference.match_index,
-                 precondition.match_pattern.predicate)
+    # A goal match node is indexed apart from the match nodes that facts reach
+    index = precondition.goal ? inference.goal_index : inference.match_index
+    nodes = get!(Vector{MatchNode}, index, precondition.match_pattern.predicate)
     if reuse_nodes
         for node in nodes
             if node.precondition.clause.goal === precondition.clause.goal &&
@@ -573,8 +656,8 @@ Activate a ruleset in the current environment. Its rules match the facts already
 working memory as well as those asserted later, and a ruleset can be activated before or
 after the inference has started.
 
-Backward chaining is not implemented yet, so throw an `ArgumentError`, and change nothing,
-if the ruleset has a backward rule.
+A backward rule's goal gets a goal match node, which the goals posted reach, rather than
+facts.
 
 If a constraint throws an error while a rule is matched against working memory, the
 constraint is taken to be false. The rest of the ruleset is still activated, and then a
@@ -589,21 +672,14 @@ The ruleset's templates apply to the facts asserted from then on. Throw an
 working memory, or differ from those of a ruleset already activated; see
 [`check_templates`](@ref Retiform.check_templates).
 
-1. Check that there are no backward rules
-2. Check the ruleset templates, and add them to the inference
-3. Activate the ruleset rules that aren't active yet, keeping the first constraint error
-4. Assert the ruleset initial facts
-5. Throw the constraint error, if there was one
-6. Return nothing
+1. Check the ruleset templates, and add them to the inference
+2. Activate the ruleset rules that aren't active yet, keeping the first constraint error
+3. Assert the ruleset initial facts
+4. Throw the constraint error, if there was one
+5. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     inference = active_inference()
-    # Check that there are no backward rules
-    for rule in ruleset.rules
-        rule.direction === :backward &&
-            throw(ArgumentError("Backward rule $(rule.name) can't be activated, as " *
-                                "backward chaining is not implemented yet"))
-    end
     # Check the ruleset templates, and add them to the inference
     check_templates(ruleset, inference)
     merge!(inference.templates, ruleset.templates)
@@ -613,12 +689,21 @@ function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     for rule in ruleset.rules
         rule in active && continue
         activate_rule(rule, inference.initial_join, reuse_nodes)
+        # Left matches already waiting for what a backward rule can prove ask for it
+        rule.direction === :backward &&
+            request_goals!(rule.preconditions[1].match_pattern.predicate)
         if isnothing(error) && !isnothing(inference.constraint_error)
             error = ConstraintError("while activating rule $(rule.name)",
                                     inference.constraint_error...)
         end
         inference.constraint_error = nothing
     end
+    # Send the goals the rules posted
+    send_goals!(inference)
+    if isnothing(error) && !isnothing(inference.constraint_error)
+        error = ConstraintError("while posting goals", inference.constraint_error...)
+    end
+    inference.constraint_error = nothing
     # Assert the ruleset initial facts
     for fact in ruleset.facts
         assert(fact)
@@ -715,7 +800,12 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
         # in its matches and count. It is only given the facts with its predicate, as
         # asserting does: its count, used by all(...), is of those facts.
         match_node, match_node_found = get_match_node(precondition, reuse_nodes)
-        if !match_node_found
+        if !match_node_found && precondition.goal
+            # A new goal match node is given the goals already posted
+            for goal in collect(values(inference.goals))
+                match_goal(match_node, goal)
+            end
+        elseif !match_node_found
             predicate = precondition.match_pattern.predicate
             for assertion in values(inference.working_memory)
                 assertion.fact.predicate === predicate || continue
@@ -778,6 +868,93 @@ end
 # propagates matches and nonmatches. Unmatch unpropagates matches and 
 # nonmatches.
 # ------------------------------------------------------------------------------
+
+"""
+    match_goal(match_node::MatchNode, goal::Goal)
+
+Match a posted goal against the goal of a backward rule, in its goal match node, and
+propagate the match if they agree. The match binds the rule's goal
+variables to the goal's constants; see [`unify_goal`](@ref Retiform.unify_goal).
+"""
+function match_goal(match_node::MatchNode, goal::Goal)
+    bindings = unify_goal(match_node.precondition.match_pattern, goal.pattern)
+    isnothing(bindings) && return nothing
+    propagate_match_to_successors(Match((), bindings, goal), match_node)
+    return nothing
+end
+
+"""
+    post_goal!(pattern::Pattern)
+
+Post a goal, to be sent through the rule network at the next safe point, by
+[`send_goals!`](@ref Retiform.send_goals!). Goals are queued rather than sent at once, so
+that a match being propagated never sets off another propagation.
+"""
+post_goal!(pattern::Pattern) = (push!(active_inference().pending_goals, pattern); nothing)
+
+"""
+    request_goal!(left_match::Match, join_node::JoinNode)
+
+Post a goal for the pattern of a join node's match node, with the variables the left match
+binds filled in, if a backward rule could prove it. This is how forward rules, and the
+preconditions of backward rules, start backward chaining.
+"""
+function request_goal!(left_match::Match, join_node::JoinNode)
+    right = join_node.right
+    (isnothing(right) || right.precondition.goal) && return nothing
+    pattern = right.precondition.match_pattern
+    nodes = get(active_inference().goal_index, pattern.predicate, nothing)
+    isnothing(nodes) && return nothing
+    goal = substitute(pattern, left_match.bindings)
+    any(node -> !isnothing(unify_goal(node.precondition.match_pattern, goal)), nodes) &&
+        post_goal!(goal)
+    return nothing
+end
+
+"""
+    request_goals!(predicate::Symbol)
+
+Request goals for the left matches already waiting at the join nodes whose match nodes have
+`predicate`, as when a backward rule that can prove it is activated.
+"""
+function request_goals!(predicate::Symbol)
+    for match_node in get(active_inference().match_index, predicate, ())
+        for join_node in match_node.successors
+            join_node isa JoinNode && join_node.right === match_node || continue
+            for left_match in join_node.left.matches
+                request_goal!(left_match, join_node)
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    send_goals!(inference::Inference)
+
+Send the pending goals through the rule network, at a safe point: after an assertion,
+retraction, or activation, or when the inference starts. A goal already posted, up to the
+names of its variables, is not sent again. Each goal is given the next goal number, traced
+as `+++ g-<number>: <pattern>`, and matched against the goal match nodes for its
+predicate, which may post more goals, until none is left.
+"""
+function send_goals!(inference::Inference)
+    pending = inference.pending_goals
+    while !isempty(pending)
+        goal = popfirst!(pending)
+        reprove!(inference, goal)
+        key = canonical_goal(goal)
+        haskey(inference.goals, key) && continue
+        posted = Goal(inference.next_goal_seq, goal)
+        inference.next_goal_seq -= 1
+        inference.goals[key] = posted
+        @inference_trace("+++ $posted: $goal")
+        for match_node in collect(get(inference.goal_index, goal.predicate, ()))
+            match_goal(match_node, posted)
+        end
+    end
+    return nothing
+end
 
 """
     match_assertion(match_node::MatchNode, assertion::Assertion)
@@ -1010,6 +1187,7 @@ existential_candidates(target::ExistentialJoinNode, right_match::Match) =
 Propagate a match from a join node to a binding join node.
 """
 function propagate_match(left_match::Match, source::JoinNode, target::BindingJoinNode)
+    request_goal!(left_match, target)
     memory = target.memory
     remember!(memory.left, memory, left_match)
     # Join it with the right matches with the same key, which are the only ones that can
@@ -1029,6 +1207,7 @@ end
 Propagate a match from a join node to an existential join node.
 """
 function propagate_match(left_match::Match, source::JoinNode, target::ExistentialJoinNode)
+    request_goal!(left_match, target)
     memory = target.memory
     remember!(memory.left, memory, left_match)
     # Get universe count (n) from the match node
@@ -1221,9 +1400,8 @@ end
     unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
 """
 function unpropagate_match(right_match::Match, source::MatchNode, target::BindingJoinNode)
-    # The node indexes the matches joined from each right match, by its one assertion
-    seq = only(right_match.assertions).seq
-    for joined_match in take_bucket!(target.by_right, seq)
+    # The node indexes the matches joined from each right match, by its one assertion or goal
+    for joined_match in take_bucket!(target.by_right, right_seq(right_match))
         unpropagate_match_to_successors(joined_match, target)
     end
 end
@@ -1393,7 +1571,9 @@ function join_matches(left_match::Match, right_match::Match, join_node::JoinNode
     for func in join_node.join_functions
         check_constraint(func, bindings) || return nothing
     end
-    joined_match = Match(assertions, bindings)
+    # At most one of them has a goal: a backward rule's goal match, or a left match from it
+    goal = isnothing(right_match.goal) ? left_match.goal : right_match.goal
+    joined_match = Match(assertions, bindings, goal)
     return joined_match
 end
 
@@ -1423,6 +1603,15 @@ end
 # ------------------------------------------------------------------------------
 
 """
+    agenda_for(inference::Inference, rule::Rule)
+
+Return the agenda for the instances of `rule`: `inference.backward_agenda` for a backward
+rule, whose instances all run before any forward one, and `inference.agenda` otherwise.
+"""
+agenda_for(inference::Inference, rule::Rule) =
+    rule.direction === :backward ? inference.backward_agenda : inference.agenda
+
+"""
     agenda_add!(rule_instance::RuleInstance)
 
 Add a rule instance to the agenda, at its place in the queue for its priority, and record
@@ -1430,7 +1619,8 @@ it in its rule node.
 """
 function agenda_add!(rule_instance::RuleInstance)
     @inference_trace("==> $rule_instance")
-    queue = get!(AgendaQueue, active_inference().agenda, rule_instance.priority)
+    inference = active_inference()
+    queue = get!(AgendaQueue, agenda_for(inference, rule_instance.rule), rule_instance.priority)
     push!(queue, rule_instance)
     rule_instance.rule_node.instances[rule_instance.match] = rule_instance
     log_agenda_change(:add, rule_instance)
@@ -1452,7 +1642,7 @@ removes any that were added.
 """
 function undo_agenda_changes!(inference::Inference, log::Vector{AgendaChange})
     for (op, rule_instance) in Iterators.reverse(log)
-        queue = inference.agenda[rule_instance.priority]
+        queue = agenda_for(inference, rule_instance.rule)[rule_instance.priority]
         rule_node, match = rule_instance.rule_node, rule_instance.match
         if op === :add
             rule_instance in queue || error("agenda log does not match the agenda")
@@ -1491,8 +1681,98 @@ function agenda_remove!(rule_node::RuleNode, match::Match)
     # Trace "<== <rule instance>"
     @inference_trace("<== $rule_instance")
     # Delete the rule instance
-    delete!(active_inference().agenda[rule_instance.priority], rule_instance)
+    inference = active_inference()
+    delete!(agenda_for(inference, rule_instance.rule)[rule_instance.priority], rule_instance)
     log_agenda_change(:remove, rule_instance)
+end
+
+"""
+    next_instance(inference::Inference; backward_only=false)
+
+Remove and return the next rule instance to run: the first of the highest priority on the
+backward agenda, if there is one, and otherwise the first of the highest priority on the
+forward agenda, unless `backward_only`. Return `nothing` if there is none.
+"""
+function next_instance(inference::Inference; backward_only=false)
+    agendas = backward_only ? (inference.backward_agenda,) :
+                              (inference.backward_agenda, inference.agenda)
+    for agenda in agendas, queue in values(agenda)
+        isempty(queue) || return popfirst!(queue)
+    end
+    return nothing
+end
+
+"""
+    run_instance!(inference::Inference, rule_instance::RuleInstance)
+
+Run a rule instance that has been taken off the agenda: count the cycle, remove its match
+from its rule node, and run it.
+
+A backward rule instance first asserts its goal, with the instance's bindings substituted.
+If the goal still has a variable, it traces `--- skip <instance>: <variable> is unbound`
+and does nothing else. Otherwise it keeps its match among the rule node's spent matches,
+by the fact it proved, and then runs the action, if the rule has one.
+"""
+function run_instance!(inference::Inference, rule_instance::RuleInstance)
+    rule, rule_node, match = rule_instance.rule, rule_instance.rule_node, rule_instance.match
+    inference.cycle += 1
+    @inference_trace("--- $(inference.cycle): $(rule.name) ---")
+    @inference_trace("<== $rule_instance")
+    remove_match(match, rule_node)
+    delete!(rule_node.instances, match)
+    if rule.direction === :backward
+        goal = substitute(rule.preconditions[1].match_pattern, match.bindings)
+        if !isground(goal)
+            unbound = first(item for item in values(goal.arguments)
+                            if isvariable(item) || iswildcard(item) || isdunderwildcard(item))
+            @inference_trace("--- skip $rule_instance: $unbound is unbound")
+            return nothing
+        end
+        assertion = assert(Fact(goal.predicate, goal.arguments))
+        push!(get!(Vector{Match}, rule_node.spent, assertion.fact), match)
+    end
+    isnothing(rule.action) || apply(rule_instance)
+    return nothing
+end
+
+"""
+    reprove!(inference::Inference, goal::Pattern)
+
+Put back on the agenda, as new instances, the spent matches of backward rules that proved a
+fact that matches `goal` and has since been retracted, if they still match, so that the
+fact can be proved again. This is done when the goal is wanted again, rather than when the
+fact is retracted, so that a rule that consumes a proved fact doesn't get it back at once.
+"""
+function reprove!(inference::Inference, goal::Pattern)
+    for rule_node in inference.rule_nodes
+        isempty(rule_node.spent) && continue
+        for (fact, matches) in collect(rule_node.spent)
+            haskey(inference.assertion_index, fact) && continue
+            isnothing(unify(goal, fact)) && continue
+            delete!(rule_node.spent, fact)
+            for match in matches
+                match in rule_node.join_node.matches || continue
+                haskey(rule_node.instances, match) && continue
+                propagate_match(match, rule_node.join_node, rule_node)
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    begin_inference!(inference::Inference)
+
+Propagate a null match from the initial join node, and post the goals that come of it,
+unless an earlier call has already done so.
+"""
+function begin_inference!(inference::Inference)
+    if isempty(inference.initial_join.matches)
+        propagate_match_to_successors(null_match, inference.initial_join)
+        send_goals!(inference)
+        throw_constraint_error("while starting the inference")
+    end
+    return nothing
 end
 
 """
@@ -1500,7 +1780,8 @@ end
 
 Execute the main loop for `inference`, which is the current inference while it runs. Rule
 instances are executed until the agenda is empty or, if `iterations` is given, that many
-have been executed in this call.
+have been executed in this call. Backward rule instances all run before any forward one.
+While the loop runs, `inference.running` is `true`.
 
 Return the status given to [`stop_simulation`](@ref), [`succeed`](@ref), or
 [`fail`](@ref) if a rule calls one of them, and `nothing` otherwise. Any other error is
@@ -1509,37 +1790,28 @@ thrown to the caller.
 function start_inference(inference::Inference=active_inference(); iterations=nothing)
     @inference inference begin
         @inference_trace("--- Start Inference ---")
-        # Propagate a null match from the initial join node, unless an earlier call has
-        # already done so
-        if isempty(inference.initial_join.matches)
-            propagate_match_to_successors(null_match, inference.initial_join)
-            throw_constraint_error("while starting the inference")
-        end
+        begin_inference!(inference)
         # Main loop
+        running = inference.running
+        inference.running = true
         try
             fired = 0
             cont = true
             while cont && (isnothing(iterations) || fired < iterations)
                 cont = false
-                for queue in values(inference.agenda)
-                    isempty(queue) && continue
-                    rule_instance = popfirst!(queue)
-                    inference.cycle += 1
-                    fired += 1
-                    @inference_trace("--- $(inference.cycle): $(rule_instance.rule.name) ---")
-                    @inference_trace("<== $rule_instance")
-                    remove_match(rule_instance.match, rule_instance.rule_node)
-                    delete!(rule_instance.rule_node.instances, rule_instance.match)
-                    apply(rule_instance)
-                    cont = true
-                    break
-                end
+                rule_instance = next_instance(inference)
+                isnothing(rule_instance) && break
+                fired += 1
+                run_instance!(inference, rule_instance)
+                cont = true
             end
             return nothing
         catch e
             isa(e, StopSimulation) || rethrow()
             @inference_trace("--- End Inference (status = $(e.status)) ---")
             return e.status
+        finally
+            inference.running = running
         end
     end
 end
@@ -1600,14 +1872,7 @@ function graph_join_node(f, join_node::BindingJoinNode, successor_node::Abstract
         end
         println(f, "  node$id [label=$(dot_label(lines...))];")
     end
-    if (id, objectid(successor_node)) ∉ edge_table
-        if join_node.edge_weights[successor_node] == 1
-             println(f, "  node$id -> node$(objectid(successor_node))")
-        else
-            println(f, "  node$id -> node$(objectid(successor_node)) [label = \"$(join_node.edge_weights[successor_node])\"]")
-        end
-        push!(edge_table, (id, objectid(successor_node)))
-    end
+    graph_join_edge(f, join_node, successor_node, edge_table)
     if !isnothing(join_node.left)
         graph_join_node(f, join_node.left, join_node, node_table, edge_table)
     end
@@ -1629,10 +1894,7 @@ function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::Abst
         end
         println(f, "  node$id [label=$(dot_label(lines...))];")
     end
-    if (id, objectid(successor_node)) ∉ edge_table
-        println(f, "  node$id -> node$(objectid(successor_node))")
-        push!(edge_table, (id, objectid(successor_node)))
-    end
+    graph_join_edge(f, join_node, successor_node, edge_table)
     if !isnothing(join_node.left)
         graph_join_node(f, join_node.left, join_node, node_table, edge_table)
     end
@@ -1640,6 +1902,21 @@ function graph_join_node(f, join_node::ExistentialJoinNode, successor_node::Abst
         graph_match_node(f, join_node.right, join_node, node_table, edge_table)
     end
     push!(node_table, id)
+end
+
+"""
+Generate dot input for the edge from a join node to a successor, unless it has been
+generated already. An edge that more than one rule uses is labeled with how many.
+"""
+function graph_join_edge(f, join_node::JoinNode, successor_node::AbstractNode,
+                         edge_table::Set{Tuple{UInt64, UInt64}})
+    edge = (objectid(join_node), objectid(successor_node))
+    edge ∈ edge_table && return nothing
+    weight = join_node.edge_weights[successor_node]
+    label = weight == 1 ? "" : " [label = \"$weight\"]"
+    println(f, "  node$(edge[1]) -> node$(edge[2])$label")
+    push!(edge_table, edge)
+    return nothing
 end
 
 "Generate dot input for a match node."

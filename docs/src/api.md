@@ -25,6 +25,14 @@ wm
 graph_network
 ```
 
+## Queries
+
+```@docs
+@check
+check
+null_bindings
+```
+
 ## Rule actions
 
 ```@docs

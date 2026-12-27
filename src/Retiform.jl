@@ -20,7 +20,9 @@ engine compiles the rules into a Rete network, which finds every combination of 
 satisfies a rule. It puts each one on an agenda, and runs them one at a time until no more
 can run.
 
-Forward chaining works. Backward chaining is not yet implemented.
+Backward rules prove facts when they are needed: when a query with [`@check`](@ref) asks
+for one, or when another rule's precondition needs it. Forward and backward chaining both
+work.
 
 Retiform is a reimplementation in Julia of the
 [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html).
@@ -69,6 +71,8 @@ bob is a grandparent of ann
   working memory, and [`wm`](@ref) prints it.
 - [`set_inference_strategy!`](@ref) chooses how the agenda orders rules of the same
   priority, and [`graph_network`](@ref) draws the rule network.
+- [`@check`](@ref) proves a pattern with the backward rules, and returns the bindings of
+  each answer.
 - [`succeed`](@ref), [`fail`](@ref), and [`stop_simulation`](@ref) stop an inference.
 """
 module Retiform
@@ -82,7 +86,7 @@ export Assertion
 export Ruleset, @rule, @facts, @template
 export Inference, @inference, current_inference, active_inference
 export set_inference_strategy!, wm
-export @posit, @replace, @modify, retract, activate, start_inference, graph_network
+export @posit, @replace, @modify, @check, check, null_bindings, retract, activate, start_inference, graph_network
 export greet, stop_simulation, succeed, fail, ConstraintError
 
 include("Variable.jl")

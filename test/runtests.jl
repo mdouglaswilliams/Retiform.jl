@@ -184,6 +184,44 @@ using Test
         @test_throws ArgumentError Assertion(1, Fact(:parent, (:_x, :al)))
     end
 
+    @testset "Goals" begin
+        pattern = Pattern(:bad_mood, (:_who,))
+        goal = Retiform.Goal(-3, pattern)
+        @test goal.seq == -3
+        @test goal.pattern == pattern
+        @test string(goal) == "g-3"
+        @test repr("text/plain", goal) == "g-3: bad_mood(_who)"
+        # A goal's sequence number is negative, so it never equals a fact's
+        @test_throws ArgumentError Retiform.Goal(1, pattern)
+        @test_throws ArgumentError Retiform.Goal(0, pattern)
+        # A match keeps its goal apart from its assertions, which stay a tuple of
+        # assertions alone, and shows it after them
+        f1 = Assertion(1, Fact(:p, (1,)))
+        m = Retiform.Match([f1], Retiform.null_bindings, goal)
+        @test fieldtype(Retiform.Match, :assertions) == Tuple{Vararg{Assertion}}
+        @test m.assertions == (f1,) && m.goal === goal
+        @test isnothing(Retiform.Match([f1], Retiform.null_bindings).goal)
+        @test isnothing(Retiform.null_match.goal)
+        @test string(m) == "([f-1, g-3], {})"
+        @test m == Retiform.Match((f1,), Retiform.null_bindings, goal)
+        @test isequal(m, Retiform.Match((f1,), Retiform.null_bindings, goal))
+        @test hash(m) == hash(Retiform.Match((f1,), Retiform.null_bindings, goal))
+        @test m != Retiform.Match([f1], Retiform.null_bindings)
+        @test !isequal(m, Retiform.Match([f1], Retiform.null_bindings))
+        @test m != Retiform.Match([f1], Retiform.null_bindings, Retiform.Goal(-4, pattern))
+        @test length(Set([m, Retiform.Match([f1], Retiform.null_bindings)])) == 2
+        # The keys count the goal after the assertions. A goal match is the right match of a
+        # backward rule's first join, whose left match is the null match.
+        g = Retiform.Match((), Retiform.null_bindings, goal)
+        @test Retiform.right_seq(g) == -3
+        @test Retiform.match_key(g) == [-3]
+        @test Retiform.left_key(g) == Retiform.match_key(Retiform.null_match) == []
+        @test Retiform.right_seq(m) == 1
+        @test Retiform.match_key(m) == [1, -3]
+        @test Retiform.left_key(m) == Retiform.match_key(g) == [-3]
+        @test Retiform.right_seq(Retiform.Match([f1], Retiform.null_bindings)) == 1
+    end
+
     @testset "Bindings" begin
         x = Retiform.extend(Retiform.null_bindings, :_x, 1)
         xy = Retiform.extend(x, :_y, :al)
@@ -331,6 +369,47 @@ using Test
         @test_throws ArgumentError unify((name=:__,), bob)
     end
 
+    @testset "Unify goals" begin
+        P = Pattern
+        bind(pairs...) = foldl((b, (v, x)) -> Retiform.extend(b, v, x), pairs;
+                               init=Retiform.null_bindings)
+        # A rule's goal binds its variables to the constants of a posted goal
+        @test Retiform.unify_goal(P(:bad_mood, (:_name,)), P(:bad_mood, (:alison,))) ==
+              bind(:_name => :alison)
+        @test Retiform.unify_goal(P(:bad_mood, (:_name,)), P(:bad_mood, (:_who,))) ==
+              Retiform.null_bindings
+        @test isnothing(Retiform.unify_goal(P(:lecturing, (:alison,)),
+                                            P(:lecturing, (:bob,))))
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x, :_x)), P(:p, (1, 2))))
+        @test Retiform.unify_goal(P(:p, (:_x, :_x)), P(:p, (1, 1.0))) == bind(:_x => 1)
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x,)), P(:q, (1,))))
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x,)), P(:p, (1, 2))))
+        @test Retiform.unify_goal(P(:p, (:_x, :__)), P(:p, (1, 2, 3))) == bind(:_x => 1)
+        @test Retiform.unify_goal(P(:p, (:_x, :_)), P(:p, (:_, 2))) == Retiform.null_bindings
+        # Fields are compared by name, and a field the goal lacks is no constraint
+        @test Retiform.unify_goal(P(:person, (name=:_n, age=:_a)), P(:person, (name=:bob,))) ==
+              bind(:_n => :bob)
+        @test isnothing(Retiform.unify_goal(P(:person, (name=:al,)), P(:person, (name=:bob,))))
+        @test isnothing(Retiform.unify_goal(P(:person, (name=:_n,)), P(:person, (:bob,))))
+
+        # Substituting bound variables, and keeping the others
+        @test Retiform.substitute(P(:q, (:_x, :_y)), bind(:_x => 1)) == P(:q, (1, :_y))
+        @test Retiform.substitute(P(:q, (a=:_x, b=:_)), bind(:_x => 1)) == P(:q, (a=1, b=:_))
+
+        # Goals the same up to the names of their variables are the same canonical goal
+        @test Retiform.canonical_goal(P(:a, (:_y, :b, :_y))) ==
+              Retiform.canonical_goal(P(:a, (:_z, :b, :_z))) == P(:a, (:_g1, :b, :_g1))
+        @test Retiform.canonical_goal(P(:a, (x=:_q, y=:_r))) == P(:a, (x=:_g1, y=:_g2))
+        @test Retiform.canonical_goal(P(:a, (:_y, :_z))) != Retiform.canonical_goal(P(:a, (:_y, :_y)))
+
+        # A ground pattern has no variables or wildcards
+        @test Retiform.isground(P(:a, (1, :b)))
+        @test Retiform.isground(P(:a, (x=1,)))
+        @test !Retiform.isground(P(:a, (:_x,)))
+        @test !Retiform.isground(P(:a, (x=:_,)))
+        @test !Retiform.isground(P(:a, (1, :__)))
+    end
+
     @testset "Rule DSL" begin
         rules = Retiform.Ruleset(:test)
         small(x) = x < 10
@@ -435,12 +514,21 @@ using Test
         @test rule.pragmas == IdDict(:priority => 1, :other => :value)
         @test isnothing(rule.action)
 
-        # A ruleset with a backward rule can't be activated yet, and nothing is changed
+        # A ruleset with a backward rule can be activated. Its goal gets a goal match node,
+        # which is kept apart from the match nodes that facts reach.
         Retiform.@inference begin
             inference = Retiform.active_inference()
-            @test_throws ArgumentError Retiform.activate(rules)
-            @test isempty(inference.rule_nodes)
-            @test isempty(inference.match_index)
+            Retiform.activate(rules)
+            @test only(inference.goal_index[:g]).precondition.goal
+            @test !any(node.precondition.goal
+                       for nodes in values(inference.match_index) for node in nodes)
+            @test isempty(inference.goals) && isempty(inference.backward_agenda)
+            mktempdir() do dir
+                path = joinpath(dir, "rules.dot")
+                Retiform.graph_network(path)
+                dot = read(path, String)
+                @test contains(dot, "shape=house") && contains(dot, "shape=hexagon")
+            end
         end
 
         Retiform.@facts (initial, rules) begin
@@ -479,6 +567,23 @@ using Test
             p(_x)
         end))
         @test e isa ArgumentError && contains(e.msg, "Neither <= nor =>")
+        # A backward rule has exactly one goal, which is a plain pattern
+        for goals in ((:(p(_x)), :(q(_x))), (:(no(p(_x))),), (:(_f = p(_x)),), (:(p(_x > 1)),))
+            rule = :(Retiform.@rule (r, rules) begin
+                $(goals...)
+                <=
+                r(_x)
+            end)
+            @test expansion_error(rule) isa ArgumentError
+        end
+        Retiform.@rule (backward, rules) begin
+            p(_x)
+            <=
+            r(_x)
+            =>
+            nothing
+        end
+        @test rules.rules[end].direction === :backward && rules.rules[end].preconditions[1].goal
         # A constraint can't use a variable of a later clause, or of an existential one
         for clauses in ((:(p(_x > _y)), :(q(_y))), (:(no(p(_z))), :(q(_x > _z))))
             rule = :(Retiform.@rule (r, rules) begin
@@ -735,6 +840,26 @@ using Test
             """
         @test sprint(Retiform.wm, inference) ==
               "Working Memory: 2 entries\n  f-1: p(1)\n  f-2: p(2)\n"
+        # The backward agenda, whose instances run first, is printed first, when it has any
+        @test sprint(Retiform.print_agenda, inference) ==
+              "Agenda: 1 priority levels\n  r(0:1): ([f-1], {_x=>1(Int64)})\n"
+        backward_queue = Retiform.AgendaQueue()
+        inference.backward_agenda[5] = backward_queue
+        # An agenda keeps a priority's queue after it empties, which is not printed
+        @test sprint(Retiform.print_agenda, inference) ==
+              "Agenda: 1 priority levels\n  r(0:1): ([f-1], {_x=>1(Int64)})\n"
+        push!(backward_queue, Retiform.RuleInstance(rule_node, 5, 2, rule, match, (2, 2)))
+        @test sprint(Retiform.print_agenda, inference) == """
+            Backward agenda: 1 priority levels
+              r(5:2): ([f-1], {_x=>1(Int64)})
+            Agenda: 1 priority levels
+              r(0:1): ([f-1], {_x=>1(Int64)})
+            """
+        @test contains(sprint(Retiform.inference, inference), """
+              Backward agenda: 1 priority levels
+                r(5:2): ([f-1], {_x=>1(Int64)})
+              Agenda: 1 priority levels
+            """)
     end
 
     @testset "Engine" begin
@@ -909,6 +1034,37 @@ using Test
             rm(path)
             @test startswith(dot, "digraph G {")
             @test occursin("R2: first", dot)
+        end
+
+        # An edge that more than one rule uses shows how many, from an existential join
+        # node as from a binding join node
+        shared = Retiform.Ruleset(:shared)
+        Retiform.@rule (a, shared) begin
+            no(p(__))
+            q(_x)
+            =>
+            nothing
+        end
+        Retiform.@rule (b, shared) begin
+            no(p(__))
+            q(_x)
+            =>
+            nothing
+        end
+        Retiform.@inference begin
+            Retiform.activate(shared)
+            dot = mktemp() do path, io
+                close(io)
+                Retiform.graph_network(path)
+                read(path, String)
+            end
+            id(label) = match(Regex("(node\\d+) \\[(?:shape=\\w+, )?label=\"" *
+                                    replace(label, "(" => "\\(", ")" => "\\)") * "\""),
+                              dot)[1]
+            edge(from, to) = match(Regex(id(from) * " -> " * id(to) * "(.*)"), dot)[1]
+            @test edge("J1: join", "J2: join (no)") == " [label = \"2\"]"
+            @test edge("J2: join (no)", "J3: join") == " [label = \"2\"]"
+            @test edge("J3: join", "R1: a") == ""
         end
 
         # Defining a rule again replaces it and keeps its position in the ruleset
@@ -1652,6 +1808,491 @@ using Test
         end
     end
 
+    @testset "Backward chaining" begin
+        # The rules of examples/Simple_Goal_Test.jl, with a forward rule that wants to know
+        # who is in a bad mood
+        function simple_goal_rules(seen)
+            rules = Retiform.Ruleset(:simple_goal)
+            Retiform.@rule (rule_1, rules) begin
+                overworked(_name)
+                <=
+                lecturing(_name)
+                marking_practicals(_name)
+            end
+            Retiform.@rule (rule_2, rules) begin
+                lecturing(alison)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_3, rules) begin
+                marking_practicals(_name)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_4, rules) begin
+                bad_mood(_name)
+                <=
+                overworked(_name)
+            end
+            Retiform.@rule (rule_5, rules) begin
+                bad_mood(_name)
+                <=
+                slept_badly(_name)
+            end
+            Retiform.@rule (wants_bad_mood, rules) begin
+                bad_mood(_who)
+                =>
+                push!(seen, _who)
+            end
+            Retiform.@facts (initial, rules) begin
+                month(february)
+                year(2023)
+            end
+            return rules
+        end
+        # The output of f, with the inference's trace on
+        function traced(f)
+            mktemp() do path, io
+                redirect_stdout(io) do
+                    Retiform.active_inference().trace = true
+                    f()
+                    Retiform.active_inference().trace = false
+                end
+                close(io)
+                read(path, String)
+            end
+        end
+        canonical(goals) = Set(string(goal) for goal in keys(goals))
+
+        # A forward rule that needs bad_mood(_who) posts it as a goal when the inference
+        # starts, and the backward rules post their subgoals in turn. month has no backward
+        # rule, so it is never a goal.
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(simple_goal_rules(Any[]))
+            output = traced(() -> Retiform.start_inference(iterations=0))
+            @test contains(output, "+++ g-1: bad_mood(_who)")
+            @test canonical(inference.goals) ==
+                  Set(["bad_mood(_g1)", "overworked(_g1)", "lecturing(_g1)"])
+            # The same goal with other variable names is not posted again
+            Retiform.post_goal!(Pattern(:bad_mood, (:_someone,)))
+            Retiform.send_goals!(inference)
+            @test length(inference.goals) == 3
+            # Goals are held as goals, with negative sequence numbers
+            @test all(goal isa Retiform.Goal && goal.seq < 0 for goal in values(inference.goals))
+            # A goal is not a fact, so it can't be retracted
+            @test_throws MethodError Retiform.retract(first(values(inference.goals)))
+        end
+
+        # Recursive rules post each goal once, so posting ends, even for a cycle of parents
+        rules = Retiform.Ruleset(:ancestors)
+        Retiform.@rule (parent_is_ancestor, rules) begin
+            ancestor(_x, _y)
+            <=
+            parent(_x, _y)
+        end
+        Retiform.@rule (grandparent_is_ancestor, rules) begin
+            ancestor(_x, _z)
+            <=
+            parent(_x, _y)
+            ancestor(_y, _z)
+        end
+        Retiform.@rule (wants_ancestors, rules) begin
+            ancestor(a, _z)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            parent(a, b)
+            parent(b, c)
+            parent(c, a)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=0)
+            @test canonical(inference.goals) ==
+                  Set(["ancestor(a, _g1)", "ancestor(b, _g1)", "ancestor(c, _g1)"])
+        end
+
+        # A goal posted while asserting a fact that fails is dropped with it
+        rules = Retiform.Ruleset(:failing)
+        Retiform.@rule (wants_g, rules) begin
+            n(_x)
+            g(_x)
+            =>
+            nothing
+        end
+        Retiform.@rule (throws, rules) begin
+            n(_x:(_x > 0))
+            =>
+            nothing
+        end
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=0)
+            @test_throws Retiform.ConstraintError Retiform.assert(Fact(:n, (:foo,)))
+            @test isempty(inference.goals) && isempty(inference.pending_goals)
+            Retiform.assert(Fact(:n, (1,)))
+            @test canonical(inference.goals) == Set(["g(1)"])
+        end
+
+        # Running the inference proves what the forward rule needs, and asserts every fact
+        # proved on the way. Backward rule instances go on their own agenda.
+        seen = Any[]
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(simple_goal_rules(seen))
+            Retiform.start_inference()
+            @test seen == [:alison]
+            facts = Set(assertion.fact for assertion in values(inference.working_memory))
+            @test issubset(Set([Retiform.Fact(:overworked, (:alison,)), Retiform.Fact(:lecturing, (:alison,)),
+                                Retiform.Fact(:marking_practicals, (:alison,)), Retiform.Fact(:bad_mood, (:alison,))]),
+                           facts)
+            @test all(isempty, values(inference.backward_agenda)) && !inference.running
+        end
+
+        # Backward rule instances run before any forward one, whatever its priority and the
+        # strategy, so a forward rule never acts on a fact that is about to be proved
+        for strategy in (:depth, :breadth, :order, :random, :complexity, :simplicity)
+            fired = Any[]
+            rules = simple_goal_rules(Any[])
+            Retiform.@rule (not_in_bad_mood, rules, priority = 10) begin
+                person(_x)
+                no(bad_mood(_x))
+                =>
+                push!(fired, _x)
+            end
+            Retiform.@facts (people, rules) begin
+                person(alison)
+                person(bob)
+            end
+            Retiform.@inference begin
+                Retiform.set_inference_strategy!(strategy)
+                Retiform.activate(rules)
+                Retiform.start_inference()
+            end
+            @test fired == [:bob]
+        end
+
+        # A backward rule's action runs after its fact is asserted
+        log = Any[]
+        rules = Retiform.Ruleset(:action)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+            =>
+            push!(log, (_x, haskey(Retiform.active_inference().assertion_index,
+                                   Retiform.Fact(:g, (_x,)))))
+        end
+        Retiform.@rule (wants_g, rules) begin
+            g(_x)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            m(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            Retiform.start_inference()
+        end
+        @test log == [(1, true)]
+
+        # A backward rule whose goal keeps an unbound variable proves nothing
+        rules = Retiform.Ruleset(:unbound)
+        Retiform.@rule (rule_3, rules) begin
+            marking_practicals(_name)
+            <=
+            month(february)
+        end
+        Retiform.@rule (wants_marking, rules) begin
+            marking_practicals(_who)
+            =>
+            nothing
+        end
+        Retiform.@facts (initial, rules) begin
+            month(february)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            output = traced(() -> Retiform.start_inference())
+            @test contains(output, "--- skip rule_3(0:")
+            @test contains(output, "_name is unbound")
+            @test !any(a.fact.predicate === :marking_practicals
+                       for a in values(inference.working_memory))
+        end
+
+        # @check proves a goal and returns the bindings of each distinct answer
+        bind(pairs...) = foldl((b, (v, x)) -> Retiform.extend(b, v, x), pairs;
+                               init=Retiform.null_bindings)
+        function check_rules()
+            rules = simple_goal_rules(Any[])
+            Retiform.@rule (rule_6, rules) begin
+                weather(cold)
+                <=
+                month(february)
+            end
+            Retiform.@rule (rule_7, rules) begin
+                economy(bad)
+                <=
+                year(2023)
+            end
+            return rules
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(check_rules())
+            # It works before the inference has started, and asking again gives the same
+            @test Retiform.@check(bad_mood(alison)) == [Retiform.null_bindings]
+            @test Retiform.@check(bad_mood(alison)) == [Retiform.null_bindings]
+            @test Retiform.@check(bad_mood(_who)) == [bind(:_who => :alison)]
+            @test Retiform.@check(bad_mood(bob)) == Retiform.Bindings[]
+            @test Retiform.@check(weather(cold)) == [Retiform.null_bindings]
+            @test Retiform.@check(economy(bad)) == [Retiform.null_bindings]
+            @test !inference.running
+            # Goals last: a fact asserted later still proves the goal
+            Retiform.@posit slept_badly(bob)
+            Retiform.start_inference()
+            @test haskey(inference.assertion_index, Retiform.Fact(:bad_mood, (:bob,)))
+            @test Retiform.check(Pattern(:bad_mood, (:_who,))) ==
+                  [bind(:_who => :alison), bind(:_who => :bob)]
+        end
+
+        # @check can't be used inside a rule action
+        rules = Retiform.Ruleset(:inside)
+        Retiform.@rule (checks, rules) begin
+            m(_x)
+            =>
+            Retiform.@check g(1)
+        end
+        Retiform.@facts (initial, rules) begin
+            m(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test_throws ArgumentError("@check can't be used inside a rule action") Retiform.start_inference()
+        end
+
+        # A recursive query ends, with each ancestor once
+        rules = Retiform.Ruleset(:ancestry)
+        Retiform.@rule (mother, rules) begin
+            ancestor(_x, _m)
+            <=
+            parents(_x, _m, _)
+        end
+        Retiform.@rule (father, rules) begin
+            ancestor(_x, _f)
+            <=
+            parents(_x, _, _f)
+        end
+        Retiform.@rule (mothers_ancestor, rules) begin
+            ancestor(_x, _a)
+            <=
+            parents(_x, _m, _)
+            ancestor(_m, _a)
+        end
+        Retiform.@rule (fathers_ancestor, rules) begin
+            ancestor(_x, _a)
+            <=
+            parents(_x, _, _f)
+            ancestor(_f, _a)
+        end
+        Retiform.@facts (initial, rules) begin
+            parents(jeremy, jenny, steven)
+            parents(steven, loree, john)
+            parents(loree, mary, jason)
+            parents(jason, loree, john)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            answers = Retiform.@check ancestor(steven, _a)
+            @test allunique(answers)
+            @test Set(answers) == Set(bind(:_a => a) for a in (:loree, :john, :mary, :jason))
+        end
+
+        # A proved fact that is retracted is proved again when asked
+        rules = Retiform.Ruleset(:reprove)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            m(_x)
+        end
+        Retiform.@facts (initial, rules) begin
+            m(a)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            @test Retiform.@check(g(a)) == [Retiform.null_bindings]
+            Retiform.retract(inference.assertion_index[Retiform.Fact(:g, (:a,))])
+            @test Retiform.@check(g(a)) == [Retiform.null_bindings]
+        end
+
+        # A repeated variable only matches equal arguments
+        rules = Retiform.Ruleset(:repeated)
+        Retiform.@facts (initial, rules) begin
+            p(1, 1)
+            p(1, 2)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test Retiform.@check(p(_x, _x)) == [bind(:_x => 1)]
+        end
+
+        # A query by fields, for facts made from a template
+        rules = Retiform.Ruleset(:fields)
+        Retiform.@template rules person(name, age=0)
+        Retiform.@facts (initial, rules) begin
+            person(name=bob)
+            person(name=al, age=3)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test Retiform.@check(person(name=_n)) == [bind(:_n => :bob), bind(:_n => :al)]
+        end
+
+        # A query is a plain pattern
+        function check_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+            return nothing
+        end
+        @test check_error(:(Retiform.@check p(_x > 1))) isa ArgumentError
+        @test check_error(:(Retiform.@check no(p(_x)))) isa ArgumentError
+        @test check_error(:(Retiform.@check _f = p(_x))) isa ArgumentError
+
+        # A retracted proved fact stays retracted until something wants it again, so a
+        # forward rule that consumes it runs once rather than forever
+        consumed = Ref(0)
+        rules = Retiform.Ruleset(:consume)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+        end
+        Retiform.@rule (consume, rules) begin
+            _f = g(_x)
+            =>
+            consumed[] += 1
+            Retiform.retract(_f)
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=50)
+            @test consumed[] == 1
+        end
+
+        # Modifying a proved fact doesn't bring the old fact back
+        cheered = Ref(0)
+        rules = Retiform.Ruleset(:modify)
+        Retiform.@template rules status(name, mood)
+        Retiform.@rule (bad_mood, rules) begin
+            status(name=_n, mood=bad)
+            <=
+            tired(_n)
+        end
+        Retiform.@rule (cheer_up, rules) begin
+            _s = status(name=_n, mood=bad)
+            =>
+            cheered[] += 1
+            Retiform.@modify _s mood=good
+        end
+        Retiform.@facts (initial, rules) begin
+            tired(al)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            Retiform.start_inference(iterations=50)
+            moods = [a.fact.arguments.mood for a in values(inference.working_memory)
+                     if a.fact.predicate === :status]
+            @test moods == [:good]
+            @test cheered[] == 1
+        end
+
+        # A retracted proved fact is proved again when a rule wants it again
+        wanted = Any[]
+        rules = Retiform.Ruleset(:again)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+        end
+        Retiform.@rule (wants_g, rules) begin
+            w(_x)
+            g(_x)
+            =>
+            push!(wanted, _x)
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            w = Retiform.@posit w(1)
+            Retiform.start_inference()
+            Retiform.retract(inference.assertion_index[Retiform.Fact(:g, (1,))])
+            Retiform.retract(w)
+            Retiform.start_inference()
+            @test wanted == [1]
+            Retiform.@posit w(1)
+            Retiform.start_inference()
+            @test wanted == [1, 1]
+        end
+
+        # A backward rule's action that stops the inference ends the query, which returns
+        # the answers so far
+        rules = Retiform.Ruleset(:stops)
+        Retiform.@rule (proves_g, rules) begin
+            g(_x)
+            <=
+            p(_x)
+            =>
+            Retiform.succeed()
+        end
+        Retiform.@facts (initial, rules) begin
+            p(1)
+        end
+        Retiform.@inference begin
+            inference = Retiform.active_inference()
+            Retiform.activate(rules)
+            @test Retiform.@check(g(_x)) == [bind(:_x => 1)]
+            @test !inference.running
+        end
+
+        # null_bindings is exported, to compare with the answer to a query without variables
+        @test :null_bindings in names(Retiform)
+        @test null_bindings == Retiform.Bindings()
+
+        # A query is checked against the predicate's template
+        rules = Retiform.Ruleset(:query_template)
+        Retiform.@template rules person(name, age=0)
+        Retiform.@inference begin
+            Retiform.activate(rules)
+            @test_throws ArgumentError Retiform.@check person(bob, 0)
+            @test_throws ArgumentError Retiform.@check person(nam=_n)
+        end
+    end
+
     @testset "Templates" begin
         facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
         person(; fields...) = Fact(:person, values(fields))
@@ -1834,6 +2475,27 @@ using Test
             sue = Retiform.@replace sue person(name=sue, age=31)
             @test sue.fact == person(name=:sue, age=31, city=nothing)
         end
+    end
+
+    @testset "Simple Goal Test example" begin
+        # The example writes its rule network graph, so run it in an empty folder
+        example = load_example("Simple_Goal_Test.jl")
+        output = cd(mktempdir()) do
+            mktemp() do path, io
+                redirect_stdout(io) do
+                    run_main(example)
+                end
+                close(io)
+                read(path, String)
+            end
+        end
+        @test contains(output, "+++ g-1: bad_mood(alison)")
+        # A rule instance shows the goal it proves as g-<number>
+        @test contains(output, "==> rule_4(0:4): ([f-5, g-1], {_name=>alison(Symbol)})")
+        @test contains(output, "\nAlison is in a bad mood.\n")
+        @test contains(output, "+++ g-5: bad_mood(bob)")
+        @test contains(output, "\nBob is not (known to be) in a bad mood.\n")
+        @test isnothing(Retiform.current_inference)
     end
 
     @testset "Fizz Buzz example" begin
@@ -2093,6 +2755,20 @@ using Test
                 =>
                 nothing
             end
+            # Backward chaining: the forward rule posts goals for g, which the backward rule
+            # proves when a query runs it
+            Retiform.@rule (proves_g, rules) begin
+                g(_x)
+                <=
+                p(_x)
+                q(_x, _)
+            end
+            Retiform.@rule (wants_g, rules) begin
+                p(_x)
+                any(g(_x))
+                =>
+                nothing
+            end
             return rules
         end
 
@@ -2101,9 +2777,26 @@ using Test
             value(v) = v isa Assertion ? v.fact : v
             Dict(node.rule.name =>
                  Set((Set(a.fact for a in m.assertions),
+                      isnothing(m.goal) ? nothing : m.goal.pattern,
                       Set(k => value(v) for (k, v) in m.bindings))
                      for m in node.matches)
-                 for node in inference.rule_nodes)
+                 for node in inference.rule_nodes
+                 # Its matches depend on the goals posted, and so on history
+                 if node.rule.direction !== :backward)
+        end
+
+        # Return whether every match of a backward rule is either on the agenda or has proved
+        # its fact. If the fact has been retracted, the match waits to be wanted again.
+        function proved_consistent(inference)
+            all(inference.rule_nodes) do node
+                node.rule.direction === :backward || return true
+                goal = node.rule.preconditions[1].match_pattern
+                all(node.join_node.matches) do m
+                    fact = (pattern -> Fact(pattern.predicate, pattern.arguments))(
+                        Retiform.substitute(goal, m.bindings))
+                    m in node.matches || m in get(node.spent, fact, Retiform.Match[])
+                end
+            end
         end
 
         function random_fact(rng)
@@ -2114,7 +2807,8 @@ using Test
                      Fact(:b, (value(),))
         end
 
-        # Return whether the inference is consistent, and the number of constraint errors
+        # Return whether the inference is consistent, the number of constraint errors, and
+        # the number of facts proved
         function trial(seed; steps=60)
             rng = Random.Xoshiro(seed)
             rules = consistency_rules()
@@ -2133,7 +2827,11 @@ using Test
                 for step in 0:steps
                     step == activate_at && catch_constraint_error(() -> Retiform.activate(rules))
                     step == start_at && Retiform.start_inference(iterations=0)
-                    if rand(rng) < 0.65 || isempty(inference.working_memory)
+                    if rand(rng) < 0.1
+                        # A query, which runs backward rule instances only
+                        query = Pattern(:g, (rand(rng) < 0.5 ? :_x : rand(rng, -1:3),))
+                        catch_constraint_error(() -> Retiform.check(query))
+                    elseif rand(rng) < 0.65 || isempty(inference.working_memory)
                         catch_constraint_error(() -> Retiform.assert(random_fact(rng)))
                     else
                         Retiform.retract(rand(rng, collect(values(inference.working_memory))))
@@ -2152,13 +2850,15 @@ using Test
             # The agenda holds an instance for each match of each rule node, which the rule
             # node records
             agenda_consistent = all(inference.rule_nodes) do node
-                instances = (i for queue in values(inference.agenda) for i in queue)
+                agenda = Retiform.agenda_for(inference, node.rule)
+                instances = (i for queue in values(agenda) for i in queue)
                 Set(i.match for i in instances if i.rule_node === node) ==
                     Set(node.matches) == Set(keys(node.instances))
             end
             return rule_matches(inference) == rule_matches(fresh) && agenda_consistent &&
-                   indexes_consistent(inference),
-                   errors
+                   indexes_consistent(inference) && proved_consistent(inference),
+                   errors,
+                   count(a -> a.fact.predicate === :g, values(inference.working_memory))
         end
 
         # Return whether every node's indexes hold exactly its matches
@@ -2166,7 +2866,8 @@ using Test
             indexed(index) = [m for bucket in values(index) for m in bucket]
             same(index, node) = (all(!isempty, values(index)) &&
                                  sort(string.(indexed(index))) == sort(string.(node.matches)))
-            match_nodes = reduce(vcat, collect(values(inference.match_index)); init=[])
+            match_nodes = reduce(vcat, [collect(values(inference.match_index));
+                                        collect(values(inference.goal_index))]; init=[])
             join_nodes = Set{Retiform.JoinNode}()
             pending = Any[inference.initial_join]
             while !isempty(pending)
@@ -2196,8 +2897,9 @@ using Test
         end
 
         results = [trial(seed) for seed in 1:500]
-        @test isempty([seed for (seed, (consistent, _)) in enumerate(results)
+        @test isempty([seed for (seed, (consistent, _, _)) in enumerate(results)
                        if !consistent])
-        @test sum(last, results) > 0 # failed assertions were undone
+        @test sum(r -> r[2], results) > 0 # failed assertions were undone
+        @test sum(r -> r[3], results) > 0 # queries proved facts
     end
 end

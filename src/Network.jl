@@ -52,7 +52,8 @@ A node that matches assertions against the pattern of one rule precondition.
 - `match_functions::Vector{Function}`: the constraint functions checked for each match
 - `n::Base.RefValue{Int64}`: a mutable count, read and updated with `n[]`
 - `by_assertion::Dict{Int64, Match}`: each match, by the sequence number of its one
-  assertion, so that a retraction finds it without searching
+  assertion, or of its goal in a goal match node, so that a retraction finds it without
+  searching
 """
 struct MatchNode <: AbstractNode
     id::String
@@ -64,7 +65,7 @@ struct MatchNode <: AbstractNode
     by_assertion::Dict{Int64, Match}
 
     function MatchNode(id, successors, matches, precondition, match_functions, n)
-        by_assertion = Dict{Int64, Match}(only(m.assertions).seq => m for m in matches)
+        by_assertion = Dict{Int64, Match}(right_seq(m) => m for m in matches)
         new(id, successors, matches, precondition, match_functions, n, by_assertion)
     end
 end
@@ -172,10 +173,11 @@ A join node for a precondition that binds variables.
 - `join_functions::Vector{Function}`: the constraint functions checked for each join
 - `edge_weights::Dict{AbstractNode, Int64}`: a weight for each edge to another node
 - `by_right::Dict{Int64, OrderedSet{Match}}`: the matches joined from each right match, by
-  the sequence number of its assertion, which is the first assertion of a joined match
+  the sequence number of its assertion or goal, which is the first element of a joined
+  match (see [`right_seq`](@ref Retiform.right_seq))
 - `by_left::Dict{Vector{Int64}, OrderedSet{Match}}`: the matches joined from each left
-  match, by the sequence numbers of its assertions, which are the rest of a joined
-  match's assertions
+  match, by the sequence numbers of its elements, which are the rest of a joined match's
+  elements
 - `memory::JoinMemory`: the node's inputs, indexed for joining
 
 The two indexes let a retraction find the matches it removes without searching. Each set
@@ -208,12 +210,32 @@ end
 # The keys are vectors rather than tuples: a match's assertions are a tuple whose length is
 # not known, so taking its tail or mapping over it is slow.
 
-"Return the sequence numbers of the assertions of a joined match's left match."
-left_key(joined_match::Match) =
-    Int64[joined_match.assertions[i].seq for i in 2:length(joined_match.assertions)]
+# A match's goal, if it has one, counts as its last element. A backward rule's goal match is
+# the right match of the rule's first join, whose left match is the null match, so a joined
+# match is still its right match's element followed by its left match's elements.
 
-"Return the sequence numbers of the assertions of a left match."
-match_key(match::Match) = Int64[match.assertions[i].seq for i in eachindex(match.assertions)]
+"""
+    right_seq(match::Match)
+
+Return the sequence number of a match's first element: its first assertion, or its goal if
+it has no assertions. For a match node's match, this is its one assertion or goal; for a
+joined match, it is that of the right match it was joined from.
+"""
+right_seq(match::Match) =
+    isempty(match.assertions) ? something(match.goal).seq : first(match.assertions).seq
+
+"Append the sequence number of a match's goal, if it has one, to a key."
+with_goal(key::Vector{Int64}, match::Match) =
+    isnothing(match.goal) ? key : push!(key, match.goal.seq)
+
+"Return the sequence numbers of the elements of a joined match's left match."
+left_key(joined_match::Match) = isempty(joined_match.assertions) ? Int64[] :
+    with_goal(Int64[joined_match.assertions[i].seq
+                    for i in 2:length(joined_match.assertions)], joined_match)
+
+"Return the sequence numbers of the elements of a left match."
+match_key(match::Match) =
+    with_goal(Int64[match.assertions[i].seq for i in eachindex(match.assertions)], match)
 
 function print_node(io::IO, node::BindingJoinNode; indent="")
     println(io, indent, "Binding join node: $(node.id)")
@@ -261,11 +283,15 @@ end
 
 Return the variables bound in the matches of a join node. A binding join node adds those of
 its match node to those of the node before it. An existential join node passes on the
-matches of the node before it, so it binds no more.
+matches of the node before it, so it binds no more, and so does a join with a goal match
+node, whose matches bind only the variables the goal fixes.
 """
 bound_variables(::Nothing) = Symbol[]
 bound_variables(node::BindingJoinNode) =
     isnothing(node.right) ? Symbol[] :
+    # A goal match leaves unbound the variables of the rule's goal that the goal does not
+    # fix, so a goal match node binds none for sure
+    node.right.precondition.goal ? bound_variables(node.left) :
     union(bound_variables(node.left), node.right.precondition.clause.match_variables)
 bound_variables(node::ExistentialJoinNode) = bound_variables(node.left)
 
@@ -295,6 +321,10 @@ The final node for a rule, whose matches are the complete matches of its precond
 - `instances::Dict{Match, Any}`: the rule instance on the agenda for each match, so that
   it can be found without searching the agenda. The values are `RuleInstance`s, which is
   defined after `RuleNode`.
+- `spent::Dict{Fact, Vector{Match}}`: for a backward rule, the matches of its instances
+  that have run, by the fact each proved. Once their fact has been retracted, those that
+  still hold go back on the agenda when a goal that matches the fact is sent again, so
+  that it can be proved again; see [`reprove!`](@ref Retiform.reprove!).
 """
 struct RuleNode <: AbstractNode
     id::String
@@ -303,11 +333,13 @@ struct RuleNode <: AbstractNode
     join_node::JoinNode
     rule::Rule
     instances::Dict{Match, Any} # Match => RuleInstance, which is defined below
+    spent::Dict{Fact, Vector{Match}}
 end
 
-"Return a new rule node with no successors, matches, or rule instances."
+"Return a new rule node with no successors, matches, rule instances, or spent matches."
 RuleNode(id::String, join_node::JoinNode, rule::Rule) =
-    RuleNode(id, AbstractNode[], OrderedSet{Match}(), join_node, rule, Dict{Match, Any}())
+    RuleNode(id, AbstractNode[], OrderedSet{Match}(), join_node, rule, Dict{Match, Any}(),
+             Dict{Fact, Vector{Match}}())
 
 function print_node(io::IO, node::RuleNode; indent="")
     println(io, indent, "Rule node: $(node.id)")
@@ -389,7 +421,7 @@ index_match!(::AbstractNode, ::Match) = nothing
 # any of them is passed the match. A join node can then be passed a left match, by an
 # earlier one, while the match node is passing on this match, and still find it.
 function index_match!(node::MatchNode, match::Match)
-    node.by_assertion[only(match.assertions).seq] = match
+    node.by_assertion[right_seq(match)] = match
     for successor in node.successors
         remember_right!(successor, match)
     end
@@ -404,7 +436,7 @@ forget_right!(node::JoinNode, match::Match) = forget!(node.memory.right, node.me
 
 function index_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing # the initial join node
-    push!(get!(OrderedSet{Match}, node.by_right, first(match.assertions).seq), match)
+    push!(get!(OrderedSet{Match}, node.by_right, right_seq(match)), match)
     push!(get!(OrderedSet{Match}, node.by_left, left_key(match)), match)
     return nothing
 end
@@ -416,7 +448,7 @@ unindex_match!(::AbstractNode, ::Match) = nothing
 # right memory of each join node it feeds, before any of them is passed the removal, so that
 # none can join with it again meanwhile.
 function unindex_match!(node::MatchNode, match::Match)
-    delete!(node.by_assertion, only(match.assertions).seq)
+    delete!(node.by_assertion, right_seq(match))
     for successor in node.successors
         forget_right!(successor, match)
     end
@@ -425,7 +457,7 @@ end
 
 function unindex_match!(node::BindingJoinNode, match::Match)
     isnothing(node.right) && return nothing
-    delete_from_bucket!(node.by_right, first(match.assertions).seq, match)
+    delete_from_bucket!(node.by_right, right_seq(match), match)
     delete_from_bucket!(node.by_left, left_key(match), match)
     return nothing
 end

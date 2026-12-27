@@ -110,3 +110,94 @@ Return `true` if `x` and `y` are the same value for matching. Values are compare
 `1` and `0`.
 """
 samevalue(x, y) = isequal(x, y) && isa(x, Bool) == isa(y, Bool)
+
+# ------------------------------------------------------------------------------
+# Goals
+# ------------------------------------------------------------------------------
+
+"""
+    unify_goal(head::Pattern, goal::Pattern)::Union{Bindings, Nothing}
+
+Return the bindings of the variables of a backward rule's goal, `head`, that make it agree
+with a posted `goal`, or `nothing` if they cannot agree. A constant of `head` must be the
+same as a constant of `goal`, and a variable of `head` is bound to a constant of `goal`,
+consistently if it is repeated. A variable or wildcard of `goal` agrees with anything and
+binds nothing. Fields are compared by name, and a field that only one of them has is no
+constraint. The wildcard `__` ends the comparison of positional arguments.
+"""
+function unify_goal(head::Pattern, goal::Pattern)::Union{Bindings, Nothing}
+    head.predicate === goal.predicate || return nothing
+    head_arguments, goal_arguments = head.arguments, goal.arguments
+    (head_arguments isa NamedTuple) == (goal_arguments isa NamedTuple) || return nothing
+    bindings = null_bindings
+    if head_arguments isa NamedTuple
+        for (name, item) in pairs(head_arguments)
+            haskey(goal_arguments, name) || continue
+            bindings = unify_goal_argument(item, getfield(goal_arguments, name), bindings)
+            isnothing(bindings) && return nothing
+        end
+        return bindings
+    end
+    n_head, n_goal = length(head_arguments), length(goal_arguments)
+    for i in 1:max(n_head, n_goal)
+        if (i <= n_head && isdunderwildcard(head_arguments[i])) ||
+           (i <= n_goal && isdunderwildcard(goal_arguments[i]))
+            return bindings
+        end
+        i <= n_head && i <= n_goal || return nothing
+        bindings = unify_goal_argument(head_arguments[i], goal_arguments[i], bindings)
+        isnothing(bindings) && return nothing
+    end
+    return bindings
+end
+
+"Match one argument of a rule's goal against one of a posted goal, for `unify_goal`."
+function unify_goal_argument(item, value, bindings::Bindings)
+    (isvariable(value) || iswildcard(value) || iswildcard(item)) && return bindings
+    if isvariable(item)
+        haskey(bindings, item) || return extend_unchecked(bindings, item, value)
+        return samevalue(bindings[item], value) ? bindings : nothing
+    end
+    return samevalue(item, value) ? bindings : nothing
+end
+
+"Return `pattern` with its arguments, or the values of its fields, mapped by `f`."
+map_arguments(f, pattern::Pattern) =
+    Pattern(pattern.predicate,
+            pattern.arguments isa NamedTuple ?
+                NamedTuple{keys(pattern.arguments)}(map(f, values(pattern.arguments))) :
+                map(f, pattern.arguments))
+
+"""
+    substitute(pattern::Pattern, bindings::Bindings)::Pattern
+
+Return `pattern` with each variable that `bindings` binds replaced by its value. Other
+variables and wildcards are kept.
+"""
+substitute(pattern::Pattern, bindings::Bindings)::Pattern =
+    map_arguments(item -> isvariable(item) && haskey(bindings, item) ? bindings[item] : item,
+                  pattern)
+
+"""
+    canonical_goal(pattern::Pattern)::Pattern
+
+Return `pattern` with its variables renamed, in the order they first appear, to `_g1`,
+`_g2`, and so on, so that goals that are the same up to the names of their variables are
+equal.
+"""
+function canonical_goal(pattern::Pattern)::Pattern
+    names = Dict{Symbol, Symbol}()
+    return map_arguments(pattern) do item
+        isvariable(item) || return item
+        get!(() -> Symbol("_g", length(names) + 1), names, item)
+    end
+end
+
+"""
+    isground(pattern::Pattern)::Bool
+
+Return `true` if `pattern` has no variables or wildcards, so it can be asserted as a fact.
+"""
+isground(pattern::Pattern)::Bool =
+    !any(item -> isvariable(item) || iswildcard(item) || isdunderwildcard(item),
+         values(pattern.arguments))

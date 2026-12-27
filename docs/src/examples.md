@@ -1,6 +1,6 @@
 # Examples
 
-The `examples` folder has five complete programs. Run each one from the project folder,
+The `examples` folder has six complete programs. Run each one from the project folder,
 for example:
 
 ```
@@ -280,4 +280,51 @@ The program:
 using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
     read(joinpath(pkgdir(Retiform), "examples", "ReactorFields.jl"), String)))
+```
+
+## Simple Goal Test
+
+`examples/Simple_Goal_Test.jl` is a translation of the simple goal test of the Racket
+Inference Collection, and the first example of [Backward rules](@ref). Its rules are all
+backward rules: someone is in a bad mood if they are overworked or slept badly, and
+overworked if they are lecturing and marking practicals, which alison is in February. The
+only facts are the month and the year.
+
+`main` asks whether alison is in a bad mood, and then whether bob is. Each query returns
+the bindings of its answers: `[null_bindings]`, printed as
+`Base.ImmutableDict{Symbol, Any}[Base.ImmutableDict()]`, when the pattern is proved, and an
+empty vector when it isn't:
+
+```julia
+let result = @check bad_mood(alison)
+    println("@check bad_mood(alison) = $result")
+    if !isempty(result)
+        println("Alison is in a bad mood.")
+    else
+        println("Alison is not (known to be) in a bad mood.")
+    end
+end
+```
+
+With the trace on, the output shows the goals being posted, `+++ g-1:` and so on, as each
+rule needs the next, and then the rules proving them in turn, from `lecturing(alison)`
+to `bad_mood(alison)`. For bob, `bad_mood(bob)` and `overworked(bob)` are posted, but nothing
+proves them: only alison is lecturing, and no one slept badly. A rule instance shows the
+goal it proves as `g-1`, `g-2`, and so on, after the facts it matched, `f-1`, `f-2`, and
+so on. The rules for the weather and the economy are never wanted, so they never run.
+
+```@example examples
+simple_goal = load_example("Simple_Goal_Test.jl")
+cd(mktempdir()) do # main writes the rule network graph
+    simple_goal.main()
+end
+nothing # hide
+```
+
+The program:
+
+```@eval
+using Markdown, Retiform
+Markdown.MD(Markdown.Code("julia",
+    read(joinpath(pkgdir(Retiform), "examples", "Simple_Goal_Test.jl"), String)))
 ```

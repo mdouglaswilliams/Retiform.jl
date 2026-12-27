@@ -25,11 +25,11 @@ make an efficient rule network.
 
 Version 0.4.1, in early development. The API may change.
 
-- **Works:** forward chaining. This includes rules with variables and constraints, facts
-  and patterns with named fields and templates, the `no`, `notany`, `any`, `all`, and
-  `notall` existential patterns, retraction, rule priorities, six agenda strategies,
-  tracing, and graphing the rule network.
-- **Not yet implemented:** backward chaining.
+- **Works:** forward and backward chaining. This includes rules with variables and
+  constraints, backward rules and `@check` queries, facts and patterns with named fields
+  and templates, the `no`, `notany`, `any`, `all`, and `notall` existential patterns,
+  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
+  network.
 
 ## Installation
 
@@ -94,6 +94,8 @@ bob is a grandparent of ann
 - `@posit`, `retract`, `@replace`, and `@modify` change working memory, and `wm` prints it.
 - `set_inference_strategy!` chooses how the agenda orders rules of the same priority, and
   `graph_network` draws the rule network.
+- `@check` proves a pattern with the backward rules, and returns the bindings of each
+  answer.
 - `succeed`, `fail`, and `stop_simulation` stop an inference.
 
 The [API reference](https://mdouglaswilliams.github.io/Retiform.jl/stable/api/) documents
@@ -103,7 +105,7 @@ each of them.
 
 The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has an
 introduction to rule-based inference, a tutorial, a reference for the rule language, a
-walk-through of the examples, the rule networks of three of them, the API reference, and
+walk-through of the examples, the rule networks of four of them, the API reference, and
 notes on how the engine works. It describes the latest release; the
 [development version](https://mdouglaswilliams.github.io/Retiform.jl/dev/) describes the
 `main` branch. It is built with
@@ -120,7 +122,7 @@ and checks their output.
 
 ## Examples
 
-The [examples](examples) folder has five complete programs. Run each one from this folder:
+The [examples](examples) folder has six complete programs. Run each one from this folder:
 
 | Example | What it shows | Command |
 |---------|---------------|---------|
@@ -128,12 +130,17 @@ The [examples](examples) folder has five complete programs. Run each one from th
 | [AncestorsFields.jl](examples/AncestorsFields.jl) | The same search with named fields, templates, and `_parents[:mother]` to read a field. | `julia --project=. examples/AncestorsFields.jl` |
 | [Towers.jl](examples/Towers.jl) | Solves the Towers of Hanoi for 6 rings in 63 moves, using goals and `no`/`all` patterns. Writes `towers.dot`. | `julia --project=. examples/Towers.jl` |
 | [ReactorFields.jl](examples/ReactorFields.jl) | A translation of an OPS5 program that diagnoses nuclear reactor accidents, using fields, templates, `@modify`, and priorities in place of OPS5's LEX strategy. It asks for readings and questions. | `julia --project=. examples/ReactorFields.jl` |
+| [Simple_Goal_Test.jl](examples/Simple_Goal_Test.jl) | Proves that alison is in a bad mood with backward rules and an `@check` query, tracing the goals and the facts proved. Writes `simple_goal_test.dot`. | `julia --project=. examples/Simple_Goal_Test.jl` |
 | [Fizzbuzz.jl](examples/Fizzbuzz.jl) | Counts to 100 with a two-step rule cycle, using the `:complexity` strategy to pick FIZZBUZZ over FIZZ or BUZZ. | `julia --project=. examples/Fizzbuzz.jl` |
 
 ## Known limitations
 
-- Backward chaining is not implemented. Activating a ruleset with a backward rule throws
-  an `ArgumentError`.
+- A backward rule whose goal has a variable that no precondition binds proves nothing for
+  that variable.
+- `@check` can't be used inside a rule action, and its pattern is a constant: to query a
+  computed value, call `check` with a `Pattern`.
+- A constraint in a backward rule that uses a goal variable that the wanted goal leaves
+  unbound throws a `ConstraintError`.
 
 ## Development
 
@@ -143,9 +150,9 @@ Run the tests from this folder:
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-There are 728 tests. They cover every source file, the engine running complete rulesets,
-and the output of all five examples. A consistency check also makes 500 runs of random
-assertions and retractions, and compares the result with an inference built from scratch.
+There are 848 tests. They cover every source file, the engine running complete rulesets,
+and the output of all six examples. A consistency check also makes 500 runs of random
+assertions, retractions and queries, and compares the result with an inference built from scratch.
 
 On GitHub, the [CI workflow](.github/workflows/CI.yml) runs the tests on every push and
 pull request: on Julia 1.10 and the latest release on Linux, and on the latest release on

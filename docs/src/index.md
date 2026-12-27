@@ -12,11 +12,11 @@ Retiform
 
 Version 0.4.1, in early development. The API may change.
 
-- **Works:** forward chaining. This includes rules with variables and constraints, facts
-  and patterns with named fields and templates, the `no`, `notany`, `any`, `all`, and
-  `notall` existential patterns, retraction, rule priorities, six agenda strategies,
-  tracing, and graphing the rule network.
-- **Not yet implemented:** backward chaining.
+- **Works:** forward and backward chaining. This includes rules with variables and
+  constraints, backward rules and `@check` queries, facts and patterns with named fields
+  and templates, the `no`, `notany`, `any`, `all`, and `notall` existential patterns,
+  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
+  network.
 
 ## Where to go next
 
@@ -24,9 +24,9 @@ Version 0.4.1, in early development. The API may change.
   chaining.
 - The [Tutorial](@ref) builds a small program one step at a time.
 - [The Rule Language](@ref) describes every part of the language.
-- [Examples](@ref) walks through the five example programs.
+- [Examples](@ref) walks through the six example programs.
 - [The Rule Network](@ref) shows how rules are compiled into a network, with the networks
-  of three examples.
+  of four examples.
 - The [API Reference](@ref) documents every exported name.
 - [Internals](@ref) explains how the engine works, for contributors.
 

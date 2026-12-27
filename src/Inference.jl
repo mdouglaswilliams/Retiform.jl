@@ -87,6 +87,17 @@ network, and its agenda of rule instances.
   are not being logged (nothing)
 - `templates::Dict{Symbol, Template}`: the templates of the activated rulesets, by
   predicate, which are applied to asserted facts. See [`Template`](@ref Retiform.Template).
+- `goal_index::Dict{Symbol, Vector{MatchNode}}`: the goal match nodes of backward rules, by
+  predicate. Facts never reach them, as they are not in `match_index`.
+- `goals::OrderedDict{Pattern, Goal}`: the goals posted, by their canonical form (see
+  [`canonical_goal`](@ref Retiform.canonical_goal)). Each is held as a
+  [`Goal`](@ref Retiform.Goal), with a negative sequence number, so that it can flow
+  through the network in a match. Goals last for the rest of the inference.
+- `next_goal_seq::Int64`: next goal sequence number, counting down (-1)
+- `pending_goals::Vector{Pattern}`: goals waiting to be sent through the network
+- `backward_agenda::SortedDict{Int64, AgendaQueue}`: the agenda of backward rule
+  instances, which run before any forward rule instance
+- `running::Bool`: whether `start_inference` is running rules (false)
 
 You should generally use the [`@inference`](@ref) macro to create a new inference.
 """
@@ -109,6 +120,12 @@ mutable struct Inference
     constraint_error::Union{Nothing, Tuple{Any, Any}}
     agenda_log::Union{Nothing, Vector{AgendaChange}}
     const templates::Dict{Symbol, Template}
+    const goal_index::Dict{Symbol, Vector{MatchNode}}
+    const goals::OrderedDict{Pattern, Goal}
+    next_goal_seq::Int64
+    const pending_goals::Vector{Pattern}
+    const backward_agenda::SortedDict{Int64, AgendaQueue, typeof(Base.Order.Reverse)}
+    running::Bool
     Inference() = new(false,
                       1,
                       OrderedDict{Int64, Assertion}(),
@@ -132,7 +149,13 @@ mutable struct Inference
                       1,
                       nothing,
                       nothing,
-                      Dict{Symbol, Template}())
+                      Dict{Symbol, Template}(),
+                      Dict{Symbol, Vector{MatchNode}}(),
+                      OrderedDict{Pattern, Goal}(),
+                      -1,
+                      Pattern[],
+                      SortedDict{Int64, AgendaQueue}(Base.Order.Reverse),
+                      false)
 end
 
 """
@@ -222,14 +245,22 @@ end
 """
     print_agenda([io::IO,] inference::Inference=active_inference(); indent="")
 
-Print the agenda of `inference` on `io`, which defaults to `stdout`.
+Print the agenda of `inference` on `io`, which defaults to `stdout`. If there are backward
+rule instances, their agenda is printed first, as they run before any forward one.
 """
 print_agenda(inference::Inference=active_inference(); indent="") =
     print_agenda(stdout, inference; indent)
 
 function print_agenda(io::IO, inference::Inference=active_inference(); indent="")
-    println(io, indent, "Agenda: $(length(inference.agenda)) priority levels")
-    for queue in values(inference.agenda)
+    all(isempty, values(inference.backward_agenda)) ||
+        print_agenda(io, "Backward agenda", inference.backward_agenda, indent)
+    print_agenda(io, "Agenda", inference.agenda, indent)
+end
+
+"Print one of the agendas of an inference, under `title`."
+function print_agenda(io::IO, title::String, agenda::SortedDict, indent::String)
+    println(io, indent, "$title: $(length(agenda)) priority levels")
+    for queue in values(agenda)
         for instance in queue
             println(io, indent, "  $instance")
         end

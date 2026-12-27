@@ -41,3 +41,32 @@ Base.get(x::Assertion, name::Symbol, default) = get(x.fact, name, default)
 # Show the short form within other output, and include the fact when shown on its own.
 Base.show(io::IO, x::Assertion) = print(io, "f-", x.seq)
 Base.show(io::IO, ::MIME"text/plain", x::Assertion) = print(io, x, ": ", x.fact)
+
+"""
+    Goal(seq::Integer, pattern::Pattern)
+
+A goal posted for backward chaining: a pattern, which may have variables and wildcards,
+that backward rules are wanted to prove. A goal flows through the rule network like an
+[`Assertion`](@ref), as the first element of a match, but it is never in working memory, so
+it can't be retracted or modified.
+
+A goal's sequence number `seq` is negative, counting down from -1, so that it never equals
+the sequence number of an assertion. Goal -1 is shown as `g-1`.
+
+Throws an `ArgumentError` if `seq` is not negative.
+"""
+struct Goal
+    seq::Int64
+    pattern::Pattern
+
+    function Goal(seq::Integer, pattern::Pattern)
+        seq < 0 || throw(ArgumentError("a goal's sequence number must be negative: $seq"))
+        new(seq, pattern)
+    end
+end
+
+# Goals are compared with ===, as assertions are, and hashed by their sequence numbers.
+Base.hash(x::Goal, h::UInt) = hash(x.seq, hash(Goal, h))
+
+Base.show(io::IO, x::Goal) = print(io, "g-", -x.seq)
+Base.show(io::IO, ::MIME"text/plain", x::Goal) = print(io, x, ": ", x.pattern)

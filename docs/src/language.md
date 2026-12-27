@@ -252,6 +252,7 @@ Inside it:
 | [`activate(ruleset)`](@ref activate) | Add the ruleset's rules that aren't active yet, and assert its initial facts. |
 | [`set_inference_strategy!(s)`](@ref set_inference_strategy!) | Choose how rules of equal priority are ordered. |
 | [`start_inference()`](@ref start_inference) | Run rules until none can run or one stops the inference, and return the stop status. |
+| [`@check pattern`](@ref @check) | Prove a pattern with the backward rules, and return the bindings of each answer. |
 | [`wm()`](@ref wm) | Print the working memory. |
 | [`graph_network(file)`](@ref graph_network) | Write the rule network to a GraphViz file. |
 | [`active_inference()`](@ref active_inference) | Return the current inference. |
@@ -280,7 +281,83 @@ A rule's specificity is the number of its preconditions, plus the operators in i
 constraints, plus its distinct variables. A rule instance runs only
 once. If one of its facts is retracted before it runs, it is removed from the agenda.
 
+## Backward rules
+
+A backward rule proves a fact, its goal, when something needs it:
+
+```julia
+@rule (<name>, <ruleset> [, <pragma> = <value>...]) begin
+    <goal>
+  <=
+    <precondition>...
+[ =>
+    <action>... ]
+end
+```
+
+```julia
+# Someone is in a bad mood if they are overworked.
+@rule (rule_4, ruleset) begin
+    bad_mood(_name)
+  <=
+    overworked(_name)
+end
+```
+
+The goal is a pattern: it can't be existential, bind a variable to its fact, or have
+constraints, and a rule has one goal. The preconditions are as in a forward rule. When the
+goal is wanted and the preconditions hold, the rule asserts the goal with its variables
+filled in, and then runs its action, if it has one.
+
+A goal is wanted in two ways:
+
+- **A query.** [`@check`](@ref) proves a pattern and returns the bindings of each distinct
+  answer, in the order the facts were asserted. A pattern without variables gives
+  `[null_bindings]` if it is true, and an empty vector if not.
+
+  ```julia
+  @check bad_mood(alison)  # [Bindings()]
+  @check bad_mood(_who)    # [{_who => alison}]
+  @check bad_mood(bob)     # []
+  ```
+
+  A query starts the inference if it hasn't started, and runs backward rules only.
+  Forward rules wait for the next [`start_inference`](@ref).
+- **A precondition.** When a forward or backward rule has matched up to a precondition
+  that a backward rule could prove, the precondition's pattern becomes a goal, with the
+  variables matched so far filled in. A precondition that is a goal itself, such as
+  `overworked(_name)` above, gives subgoals in the same way. Existential preconditions,
+  such as `no(bad_mood(_x))`, post goals too.
+
+Proving the goal asserts it into working memory, so asking again finds the fact. A goal
+lasts for the rest of the inference: a fact asserted later that proves it is followed up,
+as forward chaining would. A goal that is already wanted, up to the names of its
+variables, is not posted again, which is how recursive rules end.
+
+Backward rule instances have an agenda of their own, and all of them run before any
+forward instance, whatever their priorities. So a forward rule doesn't act on what isn't
+known yet, such as `no(bad_mood(_x))` before `bad_mood` has been proved. The strategy
+orders backward instances among themselves, as for forward ones.
+
+A fact a backward rule proved, and that is retracted, stays retracted until it is wanted
+again, by a query or by a new match of a rule's preconditions. It is then proved again if
+the rule still matches. So a forward rule that retracts a proved fact, or modifies it,
+runs once, rather than getting the fact back at once.
+
+If a backward rule's action stops the inference, with [`succeed`](@ref), [`fail`](@ref),
+or [`stop_simulation`](@ref), during a query, the query stops and returns the answers so
+far.
+
+With the trace on, `+++ g-<number>: <pattern>` shows a goal being posted, and `>>>` the
+facts that rules prove. A rule instance shows the goal it proves by its number, as in
+`([f-5, g-1], ...)`. `--- skip <instance>: <variable> is unbound` shows a backward instance
+that proved nothing, because its goal still had a variable.
+
 ## Limitations
 
-- Backward chaining is not implemented. Activating a ruleset with a backward rule throws
-  an `ArgumentError`.
+- A backward rule whose goal has a variable that no precondition binds proves nothing for
+  that variable: its instance is skipped.
+- [`@check`](@ref) can't be used inside a rule action, and its pattern is a constant: to
+  query a computed value, call [`check`](@ref) with a `Pattern`.
+- A constraint in a backward rule that uses a goal variable that the wanted goal leaves
+  unbound throws a [`ConstraintError`](@ref).
