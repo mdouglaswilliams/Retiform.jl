@@ -2,10 +2,6 @@
 
 Every name that Retiform.jl exports, grouped by use.
 
-```@docs
-Retiform
-```
-
 ## Rulesets and rules
 
 ```@docs

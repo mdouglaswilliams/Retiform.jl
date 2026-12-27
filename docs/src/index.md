@@ -4,37 +4,8 @@
 DocTestSetup = :(using Retiform)
 ```
 
-A hybrid forward and backward chaining rule-based inference engine and language in Julia.
-
-You describe a problem as **facts** and **rules**. A rule's preconditions are patterns
-that match facts, and its action is ordinary Julia code that can add, remove, or replace
-facts. The engine finds every combination of facts that satisfies a rule, and runs the
-rules one at a time until no more can run.
-
-```jldoctest
-julia> rules = Ruleset();
-
-julia> @rule (double, rules) begin
-           number(_x)
-           =>
-           @posit doubled(_x, $(2 * _x))
-       end;
-
-julia> @facts (numbers, rules) begin
-           number(1)
-           number(2)
-       end;
-
-julia> @inference begin
-           activate(rules)
-           start_inference()
-           wm()
-       end
-Working Memory: 4 entries
-  f-1: number(1)
-  f-2: number(2)
-  f-3: doubled(2, 4)
-  f-4: doubled(1, 2)
+```@docs
+Retiform
 ```
 
 ## Status

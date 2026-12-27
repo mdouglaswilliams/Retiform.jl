@@ -20,13 +20,15 @@ engine compiles the rules into a Rete network, which finds every combination of 
 satisfies a rule. It puts each one on an agenda, and runs them one at a time until no more
 can run.
 
+Forward chaining works. Backward chaining is not yet implemented.
+
 Retiform is a reimplementation in Julia of the
 [Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html).
 Julia suits it because macros let it provide the rule language, and its data structures
 make an efficient rule network.
 
 # Example
-```julia
+```jldoctest
 using Retiform
 
 rules = Ruleset(:family)
@@ -47,8 +49,11 @@ end
     activate(rules)
     start_inference()
 end
+
+# output
+
+bob is a grandparent of ann
 ```
-prints `bob is a grandparent of ann`.
 
 # The language
 - [`Ruleset`](@ref), [`@rule`](@ref), [`@facts`](@ref), and [`@template`](@ref) define
@@ -64,9 +69,6 @@ prints `bob is a grandparent of ann`.
 - [`set_inference_strategy!`](@ref) chooses how the agenda orders rules of the same
   priority, and [`graph_network`](@ref) draws the rule network.
 - [`succeed`](@ref), [`fail`](@ref), and [`stop_simulation`](@ref) stop an inference.
-
-# Status
-Forward chaining works. Backward chaining is not yet implemented.
 """
 module Retiform
 
