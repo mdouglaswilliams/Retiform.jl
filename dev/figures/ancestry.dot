@@ -1,0 +1,11 @@
+digraph G {
+    rankdir = LR ;
+    bertie -> milton ;
+	margaret -> milton ;
+	della -> gloria ;
+	william -> gloria ;
+	milton -> doug ;
+	gloria -> doug ;
+	doug -> michael ;
+	josie -> michael ;
+}
