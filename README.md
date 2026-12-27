@@ -12,8 +12,14 @@ A hybrid forward and backward chaining rule-based inference engine and language 
 
 You describe a problem as **facts** and **rules**. A rule's preconditions are patterns
 that match facts, and its action is ordinary Julia code that can add, remove, or replace
-facts. The engine finds every combination of facts that satisfies a rule, and runs the
-rules one at a time until no more can run.
+facts. The engine compiles the rules into a Rete network, which finds every combination of
+facts that satisfies a rule. It puts each one on an agenda, and runs them one at a time
+until no more can run.
+
+Retiform is a reimplementation in Julia of the
+[Racket Inference Collection](https://planet.racket-lang.org/package-source/williams/inference.plt/2/1/planet-docs/inference/index.html).
+Julia suits it because macros let it provide the rule language, and its data structures
+make an efficient rule network.
 
 ## Status
 
@@ -47,35 +53,50 @@ It needs Julia 1.10 or later. It's tested on Julia 1.13.
 ```julia
 using Retiform
 
-rules = Ruleset()
+rules = Ruleset(:family)
 
-@rule (double, rules) begin
-    number(_x)
-    =>
-    @posit doubled(_x, $(2 * _x))
+@rule (grandparent, rules) begin
+    parent(_x, _y)
+    parent(_y, _z)
+  =>
+    println("$_x is a grandparent of $_z")
 end
 
-@facts (numbers, rules) begin
-    number(1)
-    number(2)
+@facts (family_facts, rules) begin
+    parent(bob, al)
+    parent(al, ann)
 end
 
 @inference begin
     activate(rules)
     start_inference()
-    wm()
 end
 ```
 
-This prints the working memory at the end:
+This prints:
 
 ```
-Working Memory: 4 entries
-  f-1: number(1)
-  f-2: number(2)
-  f-3: doubled(2, 4)
-  f-4: doubled(1, 2)
+bob is a grandparent of ann
 ```
+
+## The language
+
+- `Ruleset`, `@rule`, `@facts`, and `@template` define rulesets, their rules and initial
+  facts, and the fields of facts.
+- Patterns match facts by position or by field, with variables (`_x`), wildcards (`_` and
+  `__`), constraints, and the `no` and `all` existential patterns.
+
+## The engine
+
+- `@inference` runs code in a new inference environment, or in a given one. `activate`
+  adds a ruleset to it, and `start_inference` runs the rules.
+- `@posit`, `retract`, `@replace`, and `@modify` change working memory, and `wm` prints it.
+- `set_inference_strategy!` chooses how the agenda orders rules of the same priority, and
+  `graph_network` draws the rule network.
+- `succeed`, `fail`, and `stop_simulation` stop an inference.
+
+The [API reference](https://mdouglaswilliams.github.io/Retiform.jl/stable/api/) documents
+each of them.
 
 ## Documentation
 
@@ -83,7 +104,8 @@ The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has 
 tutorial, a reference for the rule language, a walk-through of the examples, the API
 reference, and notes on how the engine works. It describes the latest release; the
 [development version](https://mdouglaswilliams.github.io/Retiform.jl/dev/) describes the
-`main` branch. It is built with
+`main` branch, and also has an introduction to rule-based inference and the rule networks
+of three of the examples. It is built with
 [Documenter.jl](https://documenter.juliadocs.org). To build it yourself, run this from this
 folder:
 
