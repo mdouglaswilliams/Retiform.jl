@@ -147,6 +147,34 @@ end
 nothing # hide
 ```
 
+Here it is again for 2 rings, with `trace` set to `true`:
+
+```@example examples
+@inference begin
+    active_inference().trace = true
+    activate(towers.towers_rules)
+    for i in 1:2
+        @posit ring($i, left)
+    end
+    start_inference()
+end
+nothing # hide
+```
+
+The trace shows:
+
+- Each move is planned before it is made. `rule_2` sets the goal `move(2, left, right)`,
+  `rule_4` finds ring 1 in the way and replaces the goal with `move(1, left, middle)`, and
+  `rule_3` makes that move.
+- `@replace` retracts the old fact and then asserts the new one, and the agenda reacts to
+  each. When `rule_4` replaces the goal, retracting `move(2, left, right)` briefly leaves
+  no goal, so an instance of `rule_2` is added. Asserting `move(1, left, middle)` removes
+  it again.
+- In the same way, the instance of `rule_1`, `rule_1(100:11)`, is added when ring 1 leaves
+  the middle peg, since every remaining ring is then on the right peg. It stays on the
+  agenda because ring 1 lands on the right peg too, and with priority 100 it runs next.
+- The inference stops with status `true`, which `succeed()` gives.
+
 The program:
 
 ```@eval
