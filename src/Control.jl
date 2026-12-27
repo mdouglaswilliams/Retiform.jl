@@ -934,9 +934,9 @@ end
 
 Send the pending goals through the rule network, at a safe point: after an assertion,
 retraction, or activation, or when the inference starts. A goal already posted, up to the
-names of its variables, is not sent again. Each goal is traced as `+++ goal: <pattern>`
-and matched against the goal match nodes for its predicate, which may post more goals, until
-none is left.
+names of its variables, is not sent again. Each goal is given the next goal number, traced
+as `+++ g-<number>: <pattern>`, and matched against the goal match nodes for its
+predicate, which may post more goals, until none is left.
 """
 function send_goals!(inference::Inference)
     pending = inference.pending_goals
@@ -948,7 +948,7 @@ function send_goals!(inference::Inference)
         posted = Goal(inference.next_goal_seq, goal)
         inference.next_goal_seq -= 1
         inference.goals[key] = posted
-        @inference_trace("+++ goal: $goal")
+        @inference_trace("+++ $posted: $goal")
         for match_node in collect(get(inference.goal_index, goal.predicate, ()))
             match_goal(match_node, posted)
         end

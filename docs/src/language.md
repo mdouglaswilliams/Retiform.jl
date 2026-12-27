@@ -348,8 +348,9 @@ If a backward rule's action stops the inference, with [`succeed`](@ref), [`fail`
 or [`stop_simulation`](@ref), during a query, the query stops and returns the answers so
 far.
 
-With the trace on, `+++ goal: <pattern>` shows a goal being posted, and `>>>` the facts
-that rules prove. `--- skip <instance>: <variable> is unbound` shows a backward instance
+With the trace on, `+++ g-<number>: <pattern>` shows a goal being posted, and `>>>` the
+facts that rules prove. A rule instance shows the goal it proves by its number, as in
+`([f-5, g-1], ...)`. `--- skip <instance>: <variable> is unbound` shows a backward instance
 that proved nothing, because its goal still had a variable.
 
 ## Limitations

@@ -1871,7 +1871,7 @@ using Test
             inference = Retiform.active_inference()
             Retiform.activate(simple_goal_rules(Any[]))
             output = traced(() -> Retiform.start_inference(iterations=0))
-            @test contains(output, "+++ goal: bad_mood(_who)")
+            @test contains(output, "+++ g-1: bad_mood(_who)")
             @test canonical(inference.goals) ==
                   Set(["bad_mood(_g1)", "overworked(_g1)", "lecturing(_g1)"])
             # The same goal with other variable names is not posted again
@@ -2489,11 +2489,11 @@ using Test
                 read(path, String)
             end
         end
-        @test contains(output, "+++ goal: bad_mood(alison)")
+        @test contains(output, "+++ g-1: bad_mood(alison)")
         # A rule instance shows the goal it proves as g-<number>
         @test contains(output, "==> rule_4(0:4): ([f-5, g-1], {_name=>alison(Symbol)})")
         @test contains(output, "\nAlison is in a bad mood.\n")
-        @test contains(output, "+++ goal: bad_mood(bob)")
+        @test contains(output, "+++ g-5: bad_mood(bob)")
         @test contains(output, "\nBob is not (known to be) in a bad mood.\n")
         @test isnothing(Retiform.current_inference)
     end

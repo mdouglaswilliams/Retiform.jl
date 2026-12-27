@@ -306,9 +306,9 @@ let result = @check bad_mood(alison)
 end
 ```
 
-With the trace on, the output shows the goals being posted, `+++ goal:`, as each rule
-needs the next, and then the rules proving them in turn, from `lecturing(alison)` to
-`bad_mood(alison)`. For bob, `bad_mood(bob)` and `overworked(bob)` are posted, but nothing
+With the trace on, the output shows the goals being posted, `+++ g-1:` and so on, as each
+rule needs the next, and then the rules proving them in turn, from `lecturing(alison)`
+to `bad_mood(alison)`. For bob, `bad_mood(bob)` and `overworked(bob)` are posted, but nothing
 proves them: only alison is lecturing, and no one slept badly. A rule instance shows the
 goal it proves as `g-1`, `g-2`, and so on, after the facts it matched, `f-1`, `f-2`, and
 so on. The rules for the weather and the economy are never wanted, so they never run.
