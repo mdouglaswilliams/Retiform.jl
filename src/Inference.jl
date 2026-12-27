@@ -245,14 +245,22 @@ end
 """
     print_agenda([io::IO,] inference::Inference=active_inference(); indent="")
 
-Print the agenda of `inference` on `io`, which defaults to `stdout`.
+Print the agenda of `inference` on `io`, which defaults to `stdout`. If there are backward
+rule instances, their agenda is printed first, as they run before any forward one.
 """
 print_agenda(inference::Inference=active_inference(); indent="") =
     print_agenda(stdout, inference; indent)
 
 function print_agenda(io::IO, inference::Inference=active_inference(); indent="")
-    println(io, indent, "Agenda: $(length(inference.agenda)) priority levels")
-    for queue in values(inference.agenda)
+    all(isempty, values(inference.backward_agenda)) ||
+        print_agenda(io, "Backward agenda", inference.backward_agenda, indent)
+    print_agenda(io, "Agenda", inference.agenda, indent)
+end
+
+"Print one of the agendas of an inference, under `title`."
+function print_agenda(io::IO, title::String, agenda::SortedDict, indent::String)
+    println(io, indent, "$title: $(length(agenda)) priority levels")
+    for queue in values(agenda)
         for instance in queue
             println(io, indent, "  $instance")
         end

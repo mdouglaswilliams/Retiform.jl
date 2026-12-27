@@ -840,6 +840,26 @@ using Test
             """
         @test sprint(Retiform.wm, inference) ==
               "Working Memory: 2 entries\n  f-1: p(1)\n  f-2: p(2)\n"
+        # The backward agenda, whose instances run first, is printed first, when it has any
+        @test sprint(Retiform.print_agenda, inference) ==
+              "Agenda: 1 priority levels\n  r(0:1): ([f-1], {_x=>1(Int64)})\n"
+        backward_queue = Retiform.AgendaQueue()
+        inference.backward_agenda[5] = backward_queue
+        # An agenda keeps a priority's queue after it empties, which is not printed
+        @test sprint(Retiform.print_agenda, inference) ==
+              "Agenda: 1 priority levels\n  r(0:1): ([f-1], {_x=>1(Int64)})\n"
+        push!(backward_queue, Retiform.RuleInstance(rule_node, 5, 2, rule, match, (2, 2)))
+        @test sprint(Retiform.print_agenda, inference) == """
+            Backward agenda: 1 priority levels
+              r(5:2): ([f-1], {_x=>1(Int64)})
+            Agenda: 1 priority levels
+              r(0:1): ([f-1], {_x=>1(Int64)})
+            """
+        @test contains(sprint(Retiform.inference, inference), """
+              Backward agenda: 1 priority levels
+                r(5:2): ([f-1], {_x=>1(Int64)})
+              Agenda: 1 priority levels
+            """)
     end
 
     @testset "Engine" begin
