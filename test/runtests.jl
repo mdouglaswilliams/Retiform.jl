@@ -331,6 +331,47 @@ using Test
         @test_throws ArgumentError unify((name=:__,), bob)
     end
 
+    @testset "Unify goals" begin
+        P = Pattern
+        bind(pairs...) = foldl((b, (v, x)) -> Retiform.extend(b, v, x), pairs;
+                               init=Retiform.null_bindings)
+        # A rule's goal binds its variables to the constants of a posted goal
+        @test Retiform.unify_goal(P(:bad_mood, (:_name,)), P(:bad_mood, (:alison,))) ==
+              bind(:_name => :alison)
+        @test Retiform.unify_goal(P(:bad_mood, (:_name,)), P(:bad_mood, (:_who,))) ==
+              Retiform.null_bindings
+        @test isnothing(Retiform.unify_goal(P(:lecturing, (:alison,)),
+                                            P(:lecturing, (:bob,))))
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x, :_x)), P(:p, (1, 2))))
+        @test Retiform.unify_goal(P(:p, (:_x, :_x)), P(:p, (1, 1.0))) == bind(:_x => 1)
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x,)), P(:q, (1,))))
+        @test isnothing(Retiform.unify_goal(P(:p, (:_x,)), P(:p, (1, 2))))
+        @test Retiform.unify_goal(P(:p, (:_x, :__)), P(:p, (1, 2, 3))) == bind(:_x => 1)
+        @test Retiform.unify_goal(P(:p, (:_x, :_)), P(:p, (:_, 2))) == Retiform.null_bindings
+        # Fields are compared by name, and a field the goal lacks is no constraint
+        @test Retiform.unify_goal(P(:person, (name=:_n, age=:_a)), P(:person, (name=:bob,))) ==
+              bind(:_n => :bob)
+        @test isnothing(Retiform.unify_goal(P(:person, (name=:al,)), P(:person, (name=:bob,))))
+        @test isnothing(Retiform.unify_goal(P(:person, (name=:_n,)), P(:person, (:bob,))))
+
+        # Substituting bound variables, and keeping the others
+        @test Retiform.substitute(P(:q, (:_x, :_y)), bind(:_x => 1)) == P(:q, (1, :_y))
+        @test Retiform.substitute(P(:q, (a=:_x, b=:_)), bind(:_x => 1)) == P(:q, (a=1, b=:_))
+
+        # Goals the same up to the names of their variables are the same canonical goal
+        @test Retiform.canonical_goal(P(:a, (:_y, :b, :_y))) ==
+              Retiform.canonical_goal(P(:a, (:_z, :b, :_z))) == P(:a, (:_g1, :b, :_g1))
+        @test Retiform.canonical_goal(P(:a, (x=:_q, y=:_r))) == P(:a, (x=:_g1, y=:_g2))
+        @test Retiform.canonical_goal(P(:a, (:_y, :_z))) != Retiform.canonical_goal(P(:a, (:_y, :_y)))
+
+        # A ground pattern has no variables or wildcards
+        @test Retiform.isground(P(:a, (1, :b)))
+        @test Retiform.isground(P(:a, (x=1,)))
+        @test !Retiform.isground(P(:a, (:_x,)))
+        @test !Retiform.isground(P(:a, (x=:_,)))
+        @test !Retiform.isground(P(:a, (1, :__)))
+    end
+
     @testset "Rule DSL" begin
         rules = Retiform.Ruleset(:test)
         small(x) = x < 10
