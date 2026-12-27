@@ -1,0 +1,17 @@
+digraph G {
+    rankdir="LR" ;
+    node1[label="parents(milton, margaret, bertie)"] ;
+	node2[label="ancestor(milton, margaret)"] ;
+	node3[label="ancestor(milton, bertie)"] ;
+	node4[label="parents(doug, gloria, milton)"] ;
+	node5[label="ancestor(doug, gloria)"] ;
+	node6[label="ancestor(doug, milton)"] ;
+	node7[label="ancestor(doug, bertie)"] ;
+	{ rank=same ; node1 ; node4 } ;
+	node1 -> node2 [label="R1"] ;
+	node1 -> node3 [label="R1"] ;
+	node4 -> node5 [label="R1"] ;
+	node4 -> node6 [label="R1"] ;
+	node3 -> node7 [label="R3"] ;
+	node4 -> node7 [label="R3"] ;
+}
