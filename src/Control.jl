@@ -937,29 +937,23 @@ Propagate a match from a match node to an existential join node.
 Existential processing in a join node is based on the inferred change in join
 count for the joined match as shown in the following table. Note that it is the
 left match that is propagated not the joined match.
-
+```
 existential | joined match? | count | interpretation
 ------------+---------------+-------+-------------------------------------------
-notany, no  | true          | 1     | count went from 0 to 1
+no          | true          | 1     | count went from 0 to 1
             |               |       | unpropagate left match to successors
-------------+---------------+-------+-------------------------------------------
-any         | true          | 1     | count went from 0 to 1
-            |               |       | propagate left match to successors
-------------+---------------+-------+-------------------------------------------
-notall      | false         | n - 1 | count went from n to n - 1
-            |               |       | propagate left match to successors
 ------------+---------------+-------+-------------------------------------------
 all         | false         | n - 1 | count went from n to n - 1
             |               |       | unpropagate left match to successors
 ------------+---------------+-------+-------------------------------------------
+```
 """
 function propagate_match(right_match::Match, source::MatchNode, target::ExistentialJoinNode)
     # The match node has already added the right match to the target's memory
     # Get match count from the match node, which went up by 1
     n = target.right.n[]
-    # Iterate over the left matches that the change can affect: for :no and :any, only
-    # those that can join, which have the same key; for :all and :notall, all of them, as
-    # n went up for every one
+    # Iterate over the left matches that the change can affect: for :no, only those that
+    # can join, which have the same key; for :all, all of them, as n went up for every one
     for left_match in existential_candidates(target, right_match)
         # Join left and right matches
         joined_match = join_matches(left_match, right_match, target)
@@ -969,17 +963,9 @@ function propagate_match(right_match::Match, source::MatchNode, target::Existent
         end
         count = target.counts[left_match]
         # Process the existential
-        if target.existential === :notany || target.existential === :no
+        if target.existential === :no
             if !isnothing(joined_match) && count == 1 # count went from 0 to 1
                 unpropagate_match_to_successors(left_match, target)
-            end
-        elseif target.existential === :any
-            if !isnothing(joined_match) && count == 1 # count went from 0 to 1
-                propagate_match_to_successors(left_match, target)
-            end
-        elseif target.existential === :notall
-            if isnothing(joined_match) && count == n - 1 # count went from n to n - 1
-                propagate_match_to_successors(left_match, target)
             end
         elseif target.existential === :all
             if isnothing(joined_match) && count == n - 1 # count went from n to n - 1
@@ -995,12 +981,12 @@ end
     existential_candidates(target::ExistentialJoinNode, right_match::Match)
 
 Return the left matches of an existential join node whose state a change to `right_match`
-can affect. For `:no` and `:any`, only a left match that joins with it has its count
-changed, so they are those with its key. For `:all` and `:notall`, the number of facts in
-the match node changes too, which affects every left match.
+can affect. For `:no`, only a left match that joins with it has its count changed, so they
+are those with its key. For `:all`, the number of facts in the match node changes too,
+which affects every left match.
 """
 existential_candidates(target::ExistentialJoinNode, right_match::Match) =
-    target.existential in (:all, :notall) ? target.left.matches :
+    target.existential === :all ? target.left.matches :
     candidates(target.memory.left, target.memory, right_match)
 
 """
@@ -1046,16 +1032,8 @@ function propagate_match(left_match::Match, source::JoinNode, target::Existentia
     # Store join count
     target.counts.table[left_match] = count
     # Process the existential
-    if target.existential === :notany || target.existential === :no
+    if target.existential === :no
         if count == 0
-            propagate_match_to_successors(left_match, target)
-        end
-    elseif target.existential === :any
-        if count > 0 
-            propagate_match_to_successors(left_match, target)
-    end
-    elseif target.existential === :notall
-        if count < n
             propagate_match_to_successors(left_match, target)
         end
     elseif target.existential === :all
@@ -1155,14 +1133,8 @@ left match that is propagated not the joined match.
 ```
 existential | count | interpretation
 ------------+-------+-------------------------------------------
-notany, no  | N/A   | count stayed the same
+no          | N/A   | count stayed the same
             |       | do nothing
-------------+-------+-------------------------------------------
-any         | N/A   | count stayed the same
-            |       | do nothing
-------------+-------+-------------------------------------------
-notall      | n - 1 | count went from n to n - 1
-            |       | propagate left match to successors
 ------------+-------+-------------------------------------------
 all         | n - 1 | count went from n to n - 1
             |       | unpropagate left match to successors
@@ -1170,8 +1142,8 @@ all         | n - 1 | count went from n to n - 1
 ```
 """
 function propagate_nonmatch(source::MatchNode, target::ExistentialJoinNode)
-    # Only :all and :notall depend on n, so nothing changes for the others
-    target.existential in (:all, :notall) || return nothing
+    # Only :all depends on n, so nothing changes for :no
+    target.existential === :all || return nothing
     # Get match count from the match node, which went up by 1
     # Note: n went from n to n + 1 but count did not change
     n = target.right.n[]
@@ -1179,19 +1151,8 @@ function propagate_nonmatch(source::MatchNode, target::ExistentialJoinNode)
     for left_match in target.left.matches
         # Get the join count for the left match
         count = target.counts[left_match]
-        # Process the existential
-        if target.existential === :notany || target.existential === :no
-        elseif target.existential === :any
-        elseif target.existential === :notall
-            if count == n - 1 # count went from n to n - 1
-                propagate_match_to_successors(left_match, target)
-            end
-        elseif target.existential === :all
-            if count == n - 1 # count went from n to n - 1
-                unpropagate_match_to_successors(left_match, target)
-            end
-        else
-            error("Unknown existential $(target.existential)")
+        if count == n - 1 # count went from n to n - 1
+            unpropagate_match_to_successors(left_match, target)
         end
     end
 end
@@ -1248,17 +1209,9 @@ function unpropagate_match(right_match::Match, source::MatchNode, target::Existe
         end
         count = target.counts[left_match]
         # Process the existential
-        if target.existential === :notany || target.existential === :no
+        if target.existential === :no
             if !isnothing(joined_match) && count == 0 # count went from 1 to 0
                 propagate_match_to_successors(left_match, target)
-            end
-        elseif target.existential === :any
-            if !isnothing(joined_match) && count == 0 # count went from 1 to 0
-                unpropagate_match_to_successors(left_match, target)
-            end
-        elseif target.existential === :notall
-            if isnothing(joined_match) && count == n # count went from n - 1 to n 
-                unpropagate_match_to_successors(left_match, target)
             end
         elseif target.existential === :all
             if isnothing(joined_match) && count == n # count went from n - 1 to n
@@ -1343,29 +1296,16 @@ end
 Unpropagate a nonmatch from an existential join node.
 """
 function unpropagate_nonmatch(source::MatchNode, join_node::ExistentialJoinNode)
-    # Only :all and :notall depend on n, so nothing changes for the others
-    join_node.existential in (:all, :notall) || return nothing
+    # Only :all depends on n, so nothing changes for :no
+    join_node.existential === :all || return nothing
     # Get match count (n) from the match node
-    # Note: n went from n to n + 1 but count did not change
+    # Note: n went from n + 1 to n but count did not change
     n = join_node.right.n[]
-   # Join match from match node to matches from previous join node
+    # Iterate over all join node left matches (from left join node)
     for left_match in join_node.left.matches
         count = join_node.counts[left_match]
-        # Process the existential
-        if join_node.existential === :notany || join_node.existential === :no
-            continue
-        elseif join_node.existential === :any
-            continue
-        elseif join_node.existential === :notall
-            if count == n # count went from n to n + 1
-                unpropagate_match_to_successors(left_match, join_node)
-            end
-        elseif join_node.existential === :all
-            if count == n # count went from n to n + 1
-                propagate_match_to_successors(left_match, join_node)
-            end
-        else
-            error("Unknown existential $(join_node.existential)")
+        if count == n # every fact now joins: n of n + 1 did before, and n of n do now
+            propagate_match_to_successors(left_match, join_node)
         end
     end
 end
