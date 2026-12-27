@@ -94,6 +94,8 @@ bob is a grandparent of ann
 - `@posit`, `retract`, `@replace`, and `@modify` change working memory, and `wm` prints it.
 - `set_inference_strategy!` chooses how the agenda orders rules of the same priority, and
   `graph_network` draws the rule network.
+- `@check` proves a pattern with the backward rules, and returns the bindings of each
+  answer.
 - `succeed`, `fail`, and `stop_simulation` stop an inference.
 
 The [API reference](https://mdouglaswilliams.github.io/Retiform.jl/stable/api/) documents
@@ -103,7 +105,7 @@ each of them.
 
 The [documentation](https://mdouglaswilliams.github.io/Retiform.jl/stable/) has an
 introduction to rule-based inference, a tutorial, a reference for the rule language, a
-walk-through of the examples, the rule networks of three of them, the API reference, and
+walk-through of the examples, the rule networks of four of them, the API reference, and
 notes on how the engine works. It describes the latest release; the
 [development version](https://mdouglaswilliams.github.io/Retiform.jl/dev/) describes the
 `main` branch. It is built with

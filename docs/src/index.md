@@ -26,7 +26,7 @@ Version 0.4.1, in early development. The API may change.
 - [The Rule Language](@ref) describes every part of the language.
 - [Examples](@ref) walks through the six example programs.
 - [The Rule Network](@ref) shows how rules are compiled into a network, with the networks
-  of three examples.
+  of four examples.
 - The [API Reference](@ref) documents every exported name.
 - [Internals](@ref) explains how the engine works, for contributors.
 

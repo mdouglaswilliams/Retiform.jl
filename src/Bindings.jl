@@ -75,10 +75,10 @@ struct Match
         new(Tuple(assertions), bindings, goal)
 end
 
-# As for facts, isequal must agree with hash. Equal matches have equal assertions, so a
-# match is hashed by its assertions alone, which is much cheaper than hashing its bindings.
-# The bindings of a match follow from its assertions, so matches that differ in them alone
-# are rare, and are still told apart by isequal.
+# As for facts, isequal must agree with hash. Equal matches have equal assertions and goals,
+# so a match is hashed by its assertions and goal alone, which is much cheaper than hashing
+# its bindings. The bindings of a match follow from its assertions and goal, so matches
+# that differ in them alone are rare, and are still told apart by isequal.
 Base.:(==)(x::Match, y::Match) =
     x.assertions == y.assertions && x.goal === y.goal && x.bindings == y.bindings
 Base.isequal(x::Match, y::Match) = isequal(x.assertions, y.assertions) && x.goal === y.goal &&

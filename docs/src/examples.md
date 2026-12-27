@@ -291,8 +291,9 @@ overworked if they are lecturing and marking practicals, which alison is in Febr
 only facts are the month and the year.
 
 `main` asks whether alison is in a bad mood, and then whether bob is. Each query returns
-the bindings of its answers: `[null_bindings]`, printed as `[Base.ImmutableDict()]`, when
-the pattern is proved, and an empty vector when it isn't:
+the bindings of its answers: `[null_bindings]`, printed as
+`Base.ImmutableDict{Symbol, Any}[Base.ImmutableDict()]`, when the pattern is proved, and an
+empty vector when it isn't:
 
 ```julia
 let result = @check bad_mood(alison)
@@ -309,9 +310,8 @@ With the trace on, the output shows the goals being posted, `+++ goal:`, as each
 needs the next, and then the rules proving them in turn, from `lecturing(alison)` to
 `bad_mood(alison)`. For bob, `bad_mood(bob)` and `overworked(bob)` are posted, but nothing
 proves them: only alison is lecturing, and no one slept badly. A rule instance shows the
-goal it proves as `g-1`, `g-2`, and so on, next to the facts it matched, `f-1`, `f-2`, and
-so on. The rules for the weather and the economy are never wanted,
-so they never run.
+goal it proves as `g-1`, `g-2`, and so on, after the facts it matched, `f-1`, `f-2`, and
+so on. The rules for the weather and the economy are never wanted, so they never run.
 
 ```@example examples
 simple_goal = load_example("Simple_Goal_Test.jl")

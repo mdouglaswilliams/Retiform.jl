@@ -14,11 +14,11 @@ the names documented here are exported, and they may change at any time.
 | `Template.jl` | A `Template`: the fields and defaults of the facts with a predicate, and the checks of facts and patterns against it |
 | `Bindings.jl` | Variable bindings, and the `Match` type that pairs them with assertions |
 | `Counts.jl` | The match counts kept by existential join nodes |
-| `Unify.jl` | Matching a pattern against a fact |
-| `Rule_DSL.jl` | Rulesets, rules, and parsing the `@rule` and `@facts` macros |
+| `Unify.jl` | Matching a pattern against a fact, and a goal against a backward rule's goal |
+| `Rule_DSL.jl` | Rulesets, rules, and parsing the `@rule`, `@facts`, and `@template` macros |
 | `Network.jl` | The node types of the Rete network |
 | `Inference.jl` | The `Inference` type, `@inference`, strategies, and printing |
-| `Control.jl` | Asserting and retracting facts, building and running the network, the agenda, the main loop, and graphing |
+| `Control.jl` | Asserting and retracting facts, building and running the network, goals and queries, the agenda, the main loop, and graphing |
 
 ## From a rule to a network
 
@@ -52,7 +52,7 @@ nodes that facts flow through:
   and puts a [`Retiform.RuleInstance`](@ref) for each on the agenda.
 
 Join nodes without join constraints are shared between rules whose preconditions start
-the same way. [The Rule Network](@ref) shows the networks of three of the examples, drawn
+the same way. [The Rule Network](@ref) shows the networks of four of the examples, drawn
 by [`graph_network`](@ref).
 
 Each join node keeps its own copy of its inputs, a [`Retiform.JoinMemory`](@ref), with
@@ -82,10 +82,11 @@ any rule instance built from one. Existential join nodes may pass matches on whe
 retraction makes a `no` pattern true.
 
 Retraction finds the matches to remove through indexes, without searching. A match node
-indexes its matches by the sequence number of their one assertion. A binding join node
-indexes each joined match twice: by its right match's assertion, which is the joined
-match's first, and by the sequence numbers of its left match's assertions, which are the
-rest. An existential join node passes its left matches on unchanged, so the match it
+indexes its matches by the sequence number of their one assertion, or of their goal in a
+goal match node. A binding join node indexes each joined match twice: by its right
+match's assertion or goal, which is the joined match's first element, and by the sequence
+numbers of its left match's elements, which are the rest. A match's goal counts as its
+last element. An existential join node passes its left matches on unchanged, so the match it
 removes is the left match itself.
 
 ## The agenda and the main loop
@@ -107,8 +108,8 @@ again.
 [`start_inference`](@ref) repeatedly removes the first instance of the highest priority,
 removes its match from the rule node, and calls the rule's action with the values of its
 variables. Backward rule instances are on an agenda of their own, `backward_agenda`, and
-the main loop takes from it first, while it has any. Stopping is done by throwing a [`Retiform.StopSimulation`](@ref) exception,
-which the main loop catches.
+the main loop takes from it first, while it has any. Stopping is done by throwing a
+[`Retiform.StopSimulation`](@ref) exception, which the main loop catches.
 
 ## Goals
 
@@ -116,10 +117,13 @@ A backward rule's goal is its first precondition, and it has a match node of its
 match nodes are kept in the inference's `goal_index`, not its `match_index`, so facts never
 reach them: they match goals. A goal is held as a [`Retiform.Goal`](@ref), a pattern that
 may have variables, with a negative sequence number, counting down from -1, so that it
-never equals an assertion's. A backward rule's matches hold their goal in a field of their
-own, apart from their assertions, so that the assertions stay a tuple of one type, which
-is fast to read. A match shows its goal after its assertions, as `g-1`, `g-2`, and so on. It is kept in the inference's goal table, `goals`, under the goal with its variables renamed `_g1`,
-`_g2`, and so on. A goal already in the table is not posted again.
+never equals an assertion's. A goal is kept in the inference's goal table, `goals`, under
+the goal with its variables renamed `_g1`, `_g2`, and so on. A goal already in the table
+is not posted again.
+
+A backward rule's matches hold their goal in a field of their own, apart from their
+assertions, so that the assertions stay a tuple of one type, which is fast to read. A
+match shows its goal after its assertions, as `g-1`, `g-2`, and so on.
 
 A goal match node passes a goal on when the goal unifies with its pattern
 ([`Retiform.unify_goal`](@ref)): a constant must equal a constant, a variable in the rule

@@ -384,8 +384,10 @@ Remove the assertion from working memory and propagate the unmatch.
 1. If assertion isn't the one in the index for its fact, warn and return nothing
 2. Trace "<<< f-<sequence>: <fact>"
 3. Remove assertion from the indexes
-4. Propagate unmatch to match nodes for the match nodes
-5. Return nothing
+4. Propagate unmatch to the match nodes for its predicate
+5. Send the goals that the retraction posted; see [`send_goals!`](@ref Retiform.send_goals!)
+6. Throw a [`ConstraintError`](@ref) if a constraint threw an error
+7. Return nothing
 """
 function retract(assertion::Assertion)::Nothing
     inference = active_inference()

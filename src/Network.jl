@@ -322,8 +322,9 @@ The final node for a rule, whose matches are the complete matches of its precond
   it can be found without searching the agenda. The values are `RuleInstance`s, which is
   defined after `RuleNode`.
 - `spent::Dict{Fact, Vector{Match}}`: for a backward rule, the matches of its instances
-  that have run, by the fact each proved. They go back on the agenda when their fact is
-  retracted, so that it can be proved again.
+  that have run, by the fact each proved. Once their fact has been retracted, those that
+  still hold go back on the agenda when a goal that matches the fact is sent again, so
+  that it can be proved again; see [`reprove!`](@ref Retiform.reprove!).
 """
 struct RuleNode <: AbstractNode
     id::String

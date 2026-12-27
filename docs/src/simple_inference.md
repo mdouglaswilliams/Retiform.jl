@@ -104,6 +104,7 @@ convenient to use. Retiform does these things differently:
 | Firing a match again | Doesn't remember what has fired, so a match fires again for as long as its facts are there | Each rule instance runs only once |
 | Rules | Built by hand as `Rule` values, with an action that takes the bindings as positional arguments | Written with `@rule`, with an action that uses the variables by name |
 | Preconditions | Patterns only | Also constraints, existentials such as `no` and `all`, binding a fact to a variable, and named fields |
+| Chaining | Forward only | Forward, and backward rules that prove a goal when it is wanted, with `@check` queries |
 
 Some consequences of the proof of concept's design show in the program:
 
