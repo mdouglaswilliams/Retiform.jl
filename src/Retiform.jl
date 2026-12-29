@@ -113,7 +113,7 @@ function greet()
           |_| \_\___|\__|_|_|  \___/|_|  |_| |_| |_(_)/ |_|
                                                     |__/
 
-        A Hybrid Rule-Based Inference Engine and Language in Julia
+        A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
         """, color=:yellow)
     printstyled("Retiform.jl version $(pkgversion(@__MODULE__))\n", color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)

@@ -16,6 +16,7 @@ the names documented here are exported, and they may change at any time.
 | `Counts.jl` | The match counts kept by existential join nodes |
 | `Unify.jl` | Matching a pattern against a fact, and a goal against a backward rule's goal |
 | `Rule_DSL.jl` | Rulesets, rules, and parsing the `@rule`, `@facts`, and `@template` macros |
+| `Class.jl` | The `@class` macro, and the superclasses and subclasses of each predicate in an inference |
 | `Network.jl` | The node types of the Rete network |
 | `Inference.jl` | The `Inference` type, `@inference`, strategies, and printing |
 | `Control.jl` | Asserting and retracting facts, building and running the network, goals and queries, the agenda, the main loop, and graphing |
@@ -31,8 +32,9 @@ function in the caller's module, so no code is evaluated with `eval`.
 [`activate`](@ref) adds each rule to the current inference's Rete network, a graph of
 nodes that facts flow through:
 
-- A **match node** ([`Retiform.MatchNode`](@ref)) tests each fact with the right predicate
-  against one precondition's pattern and match constraints, and keeps those that match.
+- A **match node** ([`Retiform.MatchNode`](@ref)) tests each fact with the pattern's
+  predicate, or one of its subclasses, against one precondition's pattern and match
+  constraints, and keeps those that match.
   Rules with an identical precondition share one match node, unless it has constraints:
   then they only share it if they use the same constraint functions.
 - A **binding join node** ([`Retiform.BindingJoinNode`](@ref)) combines each match from
@@ -43,8 +45,8 @@ nodes that facts flow through:
 - An **existential join node** ([`Retiform.ExistentialJoinNode`](@ref)) handles `no`,
   `any`, `all`, and `notall`; the parser turns `notany` into `no`. For each left match,
   it counts the right matches that join with it, in a [`Retiform.Counts`](@ref), and
-  compares the count with zero, or with the number of facts with the pattern's predicate
-  that reach the match node. It passes the left match on while the existential holds:
+  compares the count with zero, or with the number of facts that reach the match node:
+  those with the pattern's predicate or one of its subclasses. It passes the left match on while the existential holds:
   `no` while the count is zero, `any` while it isn't, `all` while it equals the number of
   facts, and `notall` while it is less. It withdraws the left match when the existential
   stops holding.
@@ -77,7 +79,7 @@ match while the match node is still passing on its own change.
 ## Asserting and retracting
 
 Asserting a fact creates an [`Assertion`](@ref) with the next sequence number, and passes
-it to each match node for its predicate. A match travels down the network, joining with
+it to each match node for its predicate and for each of its superclasses. A match travels down the network, joining with
 other matches, until it reaches a rule node or fails to join. A node ignores a match it
 already has, which can happen when a rule uses the same pattern twice.
 
@@ -92,6 +94,29 @@ match's assertion or goal, which is the joined match's first element, and by the
 numbers of its left match's elements, which are the rest. A match's goal counts as its
 last element. An existential join node passes its left matches on unchanged, so the match it
 removes is the left match itself.
+
+## Classes
+
+[`@class`](@ref) stores the direct superclasses of each class in the ruleset's `classes`.
+When the ruleset is activated, [`Retiform.merge_classes!`](@ref) adds them to the
+inference's `classes`, checks that no class is its own superclass, and works out two
+closures: `class_ancestors`, each predicate followed by all of its superclasses, and
+`class_descendants`, each predicate followed by all of its subclasses. A predicate without
+classes is in neither, and stands for just itself, so an inference without classes does
+what it did before.
+
+- Asserting or retracting a fact visits the match nodes in `match_index` of each predicate
+  in [`Retiform.predicate_ancestors`](@ref), and [`Retiform.unify`](@ref) accepts a fact
+  whose predicate is a subclass of the pattern's.
+- Sending a goal visits the goal match nodes in `goal_index` of each predicate in
+  [`Retiform.predicate_descendants`](@ref), and [`Retiform.unify_goal`](@ref) accepts a
+  rule whose goal's predicate is a subclass of the goal's.
+
+When classes are added to an inference that already has facts, goals, or rules,
+[`Retiform.match_new_classes!`](@ref) matches each fact against the match nodes of the
+superclasses it has gained, and each goal against the goal match nodes of the subclasses it
+has gained. It then requests goals for the left matches that the new subclasses' backward
+rules may prove.
 
 ## The agenda and the main loop
 
@@ -139,8 +164,8 @@ Goals are posted from two places:
 
 - [`check`](@ref) posts its pattern.
 - A left match arriving at a join node posts a goal for the join node's pattern, with the
-  left match's bindings filled in ([`Retiform.substitute`](@ref)), if a backward rule's
-  goal could unify with it. Activating a backward rule posts the goals that forward rules
+  left match's bindings filled in ([`Retiform.substitute`](@ref)), if the goal of a
+  backward rule, for the pattern's predicate or one of its subclasses, could unify with it. Activating a backward rule posts the goals that forward rules
   already active want.
 
 Posting a goal while a match is being propagated would start one propagation inside

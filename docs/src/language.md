@@ -70,9 +70,10 @@ A variable is a name that is an underscore followed by an identifier, such as `_
 `_size_1`. If a variable appears more than once in a rule, every place must have the same
 value.
 
-A pattern only matches a fact with the same predicate and the same number of arguments,
-unless it ends with `__`. `__` can only be the last argument: `@rule` throws an
-`ArgumentError` for a pattern such as `p(__, 1)`.
+A pattern only matches a fact with the same predicate, or one of its
+[subclasses](language.md#Classes), and the same number of arguments, unless it ends with `__`.
+`__` can only be the last argument: `@rule` throws an `ArgumentError` for a pattern such
+as `p(__, 1)`.
 
 ### Fields
 
@@ -215,8 +216,8 @@ active is not changed: activate it again in a new inference to use the new defin
 | `no(<pattern>)` | no fact matches the pattern |
 | `notany(<pattern>)` | no fact matches the pattern, as for `no` |
 | `any(<pattern>)` | at least one fact matches the pattern |
-| `all(<pattern>)` | every fact with the pattern's predicate matches it |
-| `notall(<pattern>)` | at least one fact with the pattern's predicate does not match it |
+| `all(<pattern>)` | every fact with the pattern's predicate, or one of its subclasses, matches it |
+| `notall(<pattern>)` | at least one fact with the pattern's predicate, or one of its subclasses, does not match it |
 
 A rule matches each combination of facts that satisfies all its preconditions at once, and
 runs once for each such combination.

@@ -294,7 +294,9 @@ end
 
 Prove `pattern` and return the bindings of each distinct answer, in the order in which the
 facts that give them were asserted: `[null_bindings]` if a pattern without variables is
-true, and an empty vector if nothing matches.
+true, and an empty vector if nothing matches. The answers include the facts of the
+subclasses of the pattern's predicate, and the goal is proved by their backward rules too;
+see [`@class`](@ref).
 
 1. Start the inference, if it hasn't started, as [`start_inference`](@ref) does
 2. Post the pattern as a goal, unless it is already posted (goals last for the rest of the
