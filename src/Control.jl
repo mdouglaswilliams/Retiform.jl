@@ -104,7 +104,8 @@ inference - because assert(::Fact) would have returned the existing assertion.
 
 1. Trace ">>> f-<sequence>: <fact>"
 2. Add assertion to assertion indexes
-3. Propagate match to match nodes for the predicate, logging the agenda changes
+3. Propagate match to the match nodes for the predicate and its superclasses, logging the
+   agenda changes
 4. If a constraint threw an error:
    - Remove the assertion
    - Undo the logged agenda changes, which include those made by removing it
@@ -122,16 +123,15 @@ function assert(assertion::Assertion)::Assertion
     inference = active_inference()
     inference.working_memory[assertion.seq] = assertion
     inference.assertion_index[assertion.fact] = assertion
-    # Propagate match to match nodes for the predicate, logging the agenda changes
-    # The log's vector is reused from one assertion to the next
+    # Propagate match to the match nodes for the predicate and its superclasses, logging the
+    # agenda changes. The log's vector is reused from one assertion to the next
     log = empty!(inference.agenda_log_buffer)
     next_instance_seq = inference.next_instance_seq
     n_pending = length(inference.pending_goals)
     inference.agenda_log = log
     try
-        for match_node in get(inference.match_index,
-                              assertion.fact.predicate,
-                              ())
+        for predicate in predicate_ancestors(inference, assertion.fact.predicate),
+            match_node in get(inference.match_index, predicate, ())
             match_assertion(match_node, assertion)
         end
         # If a constraint threw an error, undo the assertion and throw it
@@ -294,7 +294,9 @@ end
 
 Prove `pattern` and return the bindings of each distinct answer, in the order in which the
 facts that give them were asserted: `[null_bindings]` if a pattern without variables is
-true, and an empty vector if nothing matches.
+true, and an empty vector if nothing matches. The answers include the facts of the
+subclasses of the pattern's predicate, and the goal is proved by their backward rules too;
+see [`@class`](@ref).
 
 1. Start the inference, if it hasn't started, as [`start_inference`](@ref) does
 2. Post the pattern as a goal, unless it is already posted (goals last for the rest of the
@@ -387,7 +389,7 @@ Remove the assertion from working memory and propagate the unmatch.
 1. If assertion isn't the one in the index for its fact, warn and return nothing
 2. Trace "<<< f-<sequence>: <fact>"
 3. Remove assertion from the indexes
-4. Propagate unmatch to the match nodes for its predicate
+4. Propagate unmatch to the match nodes for its predicate and its superclasses
 5. Send the goals that the retraction posted; see [`send_goals!`](@ref Retiform.send_goals!)
 6. Throw a [`ConstraintError`](@ref) if a constraint threw an error
 7. Return nothing
@@ -421,10 +423,9 @@ function remove_assertion(assertion::Assertion)
     # Remove assertion from the indexes
     delete!(inference.working_memory, assertion.seq)
     delete!(inference.assertion_index, assertion.fact)
-    # Propagate unmatch to match nodes
-    for match_node in get(inference.match_index,
-                          assertion.fact.predicate,
-                          ())
+    # Propagate unmatch to the match nodes for its predicate and its superclasses
+    for predicate in predicate_ancestors(inference, assertion.fact.predicate),
+        match_node in get(inference.match_index, predicate, ())
         unmatch(match_node, assertion)
     end
     return nothing
@@ -676,20 +677,36 @@ The ruleset's templates apply to the facts asserted from then on. Throw an
 working memory, or differ from those of a ruleset already activated; see
 [`check_templates`](@ref Retiform.check_templates).
 
-1. Check the ruleset templates, and add them to the inference
-2. Activate the ruleset rules that aren't active yet, keeping the first constraint error
-3. Assert the ruleset initial facts
-4. Throw the constraint error, if there was one
-5. Return nothing
+The ruleset's classes are added to those of the inference, and the facts in working memory
+and the goals posted are matched against the rules of the classes they join; see
+[`@class`](@ref). Throw an `ArgumentError`, and change nothing, if a class would be its own
+superclass.
+
+1. Check the ruleset templates and classes, and add them to the inference
+2. Match working memory and the goals against the rules of the classes they join
+3. Activate the ruleset rules that aren't active yet, keeping the first constraint error
+4. Assert the ruleset initial facts
+5. Throw the constraint error, if there was one
+6. Return nothing
 """
 function activate(ruleset::Ruleset; reuse_nodes::Bool=true)::Nothing
     inference = active_inference()
-    # Check the ruleset templates, and add them to the inference
+    # Check the ruleset templates and classes, and add them to the inference
     check_templates(ruleset, inference)
+    gained = merge_classes!(inference, ruleset)
     merge!(inference.templates, ruleset.templates)
+    # Match working memory and the goals against the rules of the classes they join
+    error = nothing
+    if !isnothing(gained)
+        match_new_classes!(inference, gained...)
+        if !isnothing(inference.constraint_error)
+            error = ConstraintError("while matching the classes of the ruleset",
+                                    inference.constraint_error...)
+        end
+        inference.constraint_error = nothing
+    end
     # Activate the ruleset rules that aren't active yet, keeping the first constraint error
     active = Base.IdSet{Rule}(rule_node.rule for rule_node in inference.rule_nodes)
-    error = nothing
     for rule in ruleset.rules
         rule in active && continue
         activate_rule(rule, inference.initial_join, reuse_nodes)
@@ -801,8 +818,9 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
     previous_join_node = initial_join_node
     for precondition in rule.preconditions
         # Get/create match node. A new one has no successors yet, so matching only fills
-        # in its matches and count. It is only given the facts with its predicate, as
-        # asserting does: its count, used by all(...), is of those facts.
+        # in its matches and count. It is only given the facts with its predicate or one of
+        # its subclasses, as asserting does: its count, used by all(...), is of those
+        # facts.
         match_node, match_node_found = get_match_node(precondition, reuse_nodes)
         if !match_node_found && precondition.goal
             # A new goal match node is given the goals already posted
@@ -812,7 +830,7 @@ function activate_rule(rule::Rule, initial_join_node::JoinNode, reuse_nodes::Boo
         elseif !match_node_found
             predicate = precondition.match_pattern.predicate
             for assertion in values(inference.working_memory)
-                assertion.fact.predicate === predicate || continue
+                is_subclass(inference, assertion.fact.predicate, predicate) || continue
                 match_assertion(match_node, assertion)
             end
         end
@@ -900,18 +918,26 @@ post_goal!(pattern::Pattern) = (push!(active_inference().pending_goals, pattern)
     request_goal!(left_match::Match, join_node::JoinNode)
 
 Post a goal for the pattern of a join node's match node, with the variables the left match
-binds filled in, if a backward rule could prove it. This is how forward rules, and the
+binds filled in, if a backward rule for its predicate, or for one of its subclasses, could
+prove it. This is how forward rules, and the
 preconditions of backward rules, start backward chaining.
 """
 function request_goal!(left_match::Match, join_node::JoinNode)
     right = join_node.right
     (isnothing(right) || right.precondition.goal) && return nothing
     pattern = right.precondition.match_pattern
-    nodes = get(active_inference().goal_index, pattern.predicate, nothing)
-    isnothing(nodes) && return nothing
-    goal = substitute(pattern, left_match.bindings)
-    any(node -> !isnothing(unify_goal(node.precondition.match_pattern, goal)), nodes) &&
-        post_goal!(goal)
+    inference = active_inference()
+    goal = nothing
+    # The backward rules of the predicate's subclasses can prove it too
+    for predicate in predicate_descendants(inference, pattern.predicate)
+        nodes = get(inference.goal_index, predicate, nothing)
+        isnothing(nodes) && continue
+        isnothing(goal) && (goal = substitute(pattern, left_match.bindings))
+        if any(node -> !isnothing(unify_goal(node.precondition.match_pattern, goal)), nodes)
+            post_goal!(goal)
+            return nothing
+        end
+    end
     return nothing
 end
 
@@ -919,10 +945,13 @@ end
     request_goals!(predicate::Symbol)
 
 Request goals for the left matches already waiting at the join nodes whose match nodes have
-`predicate`, as when a backward rule that can prove it is activated.
+`predicate` or one of its superclasses, as when a backward rule that can prove it is
+activated.
 """
 function request_goals!(predicate::Symbol)
-    for match_node in get(active_inference().match_index, predicate, ())
+    inference = active_inference()
+    for superclass in predicate_ancestors(inference, predicate),
+        match_node in get(inference.match_index, superclass, ())
         for join_node in match_node.successors
             join_node isa JoinNode && join_node.right === match_node || continue
             for left_match in join_node.left.matches
@@ -940,7 +969,7 @@ Send the pending goals through the rule network, at a safe point: after an asser
 retraction, or activation, or when the inference starts. A goal already posted, up to the
 names of its variables, is not sent again. Each goal is given the next goal number, traced
 as `+++ g-<number>: <pattern>`, and matched against the goal match nodes for its
-predicate, which may post more goals, until none is left.
+predicate and its subclasses, which may post more goals, until none is left.
 """
 function send_goals!(inference::Inference)
     pending = inference.pending_goals
@@ -953,7 +982,8 @@ function send_goals!(inference::Inference)
         inference.next_goal_seq -= 1
         inference.goals[key] = posted
         @inference_trace("+++ $posted: $goal")
-        for match_node in collect(get(inference.goal_index, goal.predicate, ()))
+        for predicate in predicate_descendants(inference, goal.predicate),
+            match_node in collect(get(inference.goal_index, predicate, ()))
             match_goal(match_node, posted)
         end
     end

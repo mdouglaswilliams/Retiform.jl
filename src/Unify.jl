@@ -32,7 +32,8 @@ argument_kinds(pattern::Pattern) = UInt8[isdunderwildcard(item) ? DUNDER_ARGUMEN
     unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings,
           kinds=argument_kinds(pattern))
 
-Match `pattern` against `fact` under `bindings`. Return the bindings extended with any newly
+Match `pattern` against `fact` under `bindings`. The fact's predicate must be the pattern's
+or one of its subclasses; see [`@class`](@ref). Return the bindings extended with any newly
 bound variables, or `nothing` if there is no match. `kinds` are the pattern's
 [`argument_kinds`](@ref Retiform.argument_kinds), which a caller can work out once.
 
@@ -45,7 +46,9 @@ positional arguments matches only a fact with positional arguments, and the reve
 """
 function unify(pattern::Pattern, fact::Fact, bindings::Bindings=null_bindings,
                kinds::Vector{UInt8}=argument_kinds(pattern))
-    pattern.predicate === fact.predicate || return nothing
+    # A fact also matches the patterns of its predicate's superclasses
+    pattern.predicate === fact.predicate || is_subclass(fact.predicate, pattern.predicate) ||
+        return nothing
     pattern.arguments isa NamedTuple && return unify_fields(pattern, fact, bindings, kinds)
     # A positional pattern does not match a fact with fields
     fact.arguments isa Tuple || return nothing
@@ -119,14 +122,17 @@ samevalue(x, y) = isequal(x, y) && isa(x, Bool) == isa(y, Bool)
     unify_goal(head::Pattern, goal::Pattern)::Union{Bindings, Nothing}
 
 Return the bindings of the variables of a backward rule's goal, `head`, that make it agree
-with a posted `goal`, or `nothing` if they cannot agree. A constant of `head` must be the
+with a posted `goal`, or `nothing` if they cannot agree. The head's predicate must be the
+goal's or one of its subclasses. A constant of `head` must be the
 same as a constant of `goal`, and a variable of `head` is bound to a constant of `goal`,
 consistently if it is repeated. A variable or wildcard of `goal` agrees with anything and
 binds nothing. Fields are compared by name, and a field that only one of them has is no
 constraint. The wildcard `__` ends the comparison of positional arguments.
 """
 function unify_goal(head::Pattern, goal::Pattern)::Union{Bindings, Nothing}
-    head.predicate === goal.predicate || return nothing
+    # A goal is also proved by the backward rules of its predicate's subclasses
+    head.predicate === goal.predicate || is_subclass(head.predicate, goal.predicate) ||
+        return nothing
     head_arguments, goal_arguments = head.arguments, goal.arguments
     (head_arguments isa NamedTuple) == (goal_arguments isa NamedTuple) || return nothing
     bindings = null_bindings

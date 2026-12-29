@@ -2513,6 +2513,285 @@ using Test
         end
     end
 
+    @testset "Classes" begin
+        facts(inference) = Set(assertion.fact for assertion in values(inference.working_memory))
+        bind(pairs...) = foldl((b, (v, x)) -> Retiform.extend(b, v, x), pairs;
+                               init=Retiform.null_bindings)
+        function expansion_error(expr)
+            try
+                macroexpand(@__MODULE__, expr)
+            catch e
+                while e isa LoadError
+                    e = e.error
+                end
+                return e
+            end
+        end
+        # The family of ontology.md: mother and father are parents, and parents ancestors
+        function family_rules()
+            rules = Ruleset(:family)
+            @class rules ancestor ()
+            @class rules parent (ancestor)
+            @class rules mother (parent)
+            @class rules father (parent)
+            @rule (find_ancestor, rules) begin
+                ancestor(_parent, _ancestor)
+                parent(_name, _parent)
+                =>
+                @posit ancestor(_name, _ancestor)
+            end
+            return rules
+        end
+
+        # @class records the direct superclasses, and its declarations add up
+        rules = Ruleset()
+        @class rules ancestor ()
+        @class rules parent (ancestor)
+        @class rules person (being, agent)
+        @class rules person (agent, named)
+        @test rules.classes == Dict(:ancestor => Symbol[],
+                                    :parent => [:ancestor],
+                                    :person => [:being, :agent, :named])
+        @test collect(keys(rules.classes)) == [:ancestor, :parent, :person]
+        # A class or superclass must be a name, and a class isn't its own superclass
+        for expr in (:(@class rules _x (a)), :(@class rules p (_)), :(@class rules p (_y)),
+                     :(@class rules p (p)), :(@class rules p (a, p)), :(@class rules p(a)),
+                     :(@class rules p (1)), :(@class rules p (a, 1)), :(@class rules p))
+            @test expansion_error(expr) isa ArgumentError
+        end
+
+        # Activating merges the classes of the rulesets, which are closed transitively,
+        # each superclass once through a diamond. A cycle changes nothing.
+        @inference begin
+            inference = active_inference()
+            a = Ruleset()
+            @class a father (parent, male)
+            b = Ruleset()
+            @class b parent (ancestor)
+            @class b male (ancestor)
+            activate(a)
+            activate(b)
+            @test Retiform.predicate_ancestors(inference, :father) ==
+                  [:father, :parent, :male, :ancestor]
+            @test Retiform.predicate_descendants(inference, :ancestor) ==
+                  [:ancestor, :parent, :male, :father]
+            @test Retiform.predicate_ancestors(inference, :other) == (:other,)
+            @test Retiform.predicate_descendants(inference, :father) == (:father,)
+            @test Retiform.is_subclass(inference, :father, :ancestor)
+            @test Retiform.is_subclass(inference, :father, :father)
+            @test !Retiform.is_subclass(inference, :ancestor, :father)
+            classes = deepcopy(inference.classes)
+            cycle = Ruleset()
+            @class cycle ancestor (person)
+            @class cycle person (father)
+            @test_throws ArgumentError activate(cycle)
+            @test inference.classes == classes
+            @test !Retiform.is_subclass(inference, :ancestor, :person)
+        end
+
+        # The example of ontology.md: a father and a mother fact match both patterns
+        @inference begin
+            inference = active_inference()
+            activate(family_rules())
+            @posit father(doug, milton)
+            @posit mother(milton, margaret)
+            start_inference()
+            @test facts(inference) == Set([Fact(:father, (:doug, :milton)),
+                                           Fact(:mother, (:milton, :margaret)),
+                                           Fact(:ancestor, (:doug, :margaret))])
+            # @check finds the facts of the subclasses too
+            @test @check(parent(doug, _p)) == [bind(:_p => :milton)]
+            @test Set(@check(ancestor(doug, _a))) ==
+                  Set([bind(:_a => :milton), bind(:_a => :margaret)])
+            @test @check(father(_c, margaret)) == Retiform.Bindings[]
+        end
+        # Retracting a fact withdraws what it matched through its class
+        @inference begin
+            inference = active_inference()
+            activate(family_rules())
+            father = @posit father(doug, milton)
+            @posit mother(milton, margaret)
+            parent_node = only(inference.match_index[:parent])
+            @test length(parent_node.matches) == 2
+            retract(father)
+            @test length(parent_node.matches) == 1
+            @test all(node -> node.n[] == length(node.matches),
+                      Iterators.flatten(values(inference.match_index)))
+            start_inference()
+            @test Fact(:ancestor, (:doug, :margaret)) ∉ facts(inference)
+        end
+        # Facts already in working memory match the rules activated with the classes
+        @inference begin
+            @posit father(doug, milton)
+            @posit mother(milton, margaret)
+            activate(family_rules())
+            start_inference()
+            @test Fact(:ancestor, (:doug, :margaret)) in facts(active_inference())
+        end
+
+        # Existentials over a superclass count the facts of its subclasses. A fact
+        # matches a superclass pattern only if it has the pattern's arity or fields, and
+        # through a diamond it matches once.
+        function matching_rules(seen)
+            rules = Ruleset()
+            @class rules father (parent, male)
+            @class rules parent (ancestor)
+            @class rules male (ancestor)
+            @class rules boss (person)
+            @rule (orphan, rules) begin
+                person(_x)
+                no(parent(_x, _))
+                =>
+                push!(seen, (:orphan, _x))
+            end
+            @rule (ancestors, rules) begin
+                ancestor(_x, _y)
+                =>
+                push!(seen, (:ancestor, _x, _y))
+            end
+            @rule (named, rules) begin
+                person(name=_n)
+                =>
+                push!(seen, (:named, _n))
+            end
+            return rules
+        end
+        @inference begin
+            seen = []
+            activate(matching_rules(seen))
+            @posit person(doug)
+            @posit person(milton)
+            @posit father(doug, milton)
+            @posit father(doug, milton, extra)
+            @posit boss(name=ann, dept=sales)
+            @posit boss(dept=sales)
+            start_inference()
+            @test sort(seen) == sort([(:orphan, :milton), (:ancestor, :doug, :milton),
+                                      (:named, :ann)])
+            for assertion in collect(values(active_inference().working_memory))
+                retract(assertion)
+            end
+            @test all(node -> node.n[] == 0 && isempty(node.matches),
+                      Iterators.flatten(values(active_inference().match_index)))
+        end
+
+        # Classes activated later reach the facts and rules already there
+        function parent_rules(seen)
+            rules = Ruleset()
+            @rule (parents, rules) begin
+                parent(_c, _p)
+                =>
+                push!(seen, (_c, _p))
+            end
+            return rules
+        end
+        @inference begin
+            seen = []
+            inference = active_inference()
+            activate(parent_rules(seen))
+            father = @posit father(doug, milton)
+            start_inference()
+            @test isempty(seen)
+            later = Ruleset()
+            @class later father (parent)
+            activate(later)
+            start_inference()
+            @test seen == [(:doug, :milton)]
+            retract(father)
+            @test all(node -> node.n[] == 0 && isempty(node.matches),
+                      Iterators.flatten(values(inference.match_index)))
+        end
+
+        # Goals reach the backward rules of their subclasses, but not of their superclasses
+        function goal_rules(seen)
+            rules = Ruleset()
+            @class rules father (parent)
+            @class rules mother (parent)
+            @class rules parent (ancestor)
+            @rule (fathers, rules) begin
+                father(_c, _f)
+                <=
+                dad(_c, _f)
+            end
+            @rule (parents, rules) begin
+                parent(_c, _p)
+                <=
+                guardian(_c, _p)
+            end
+            @rule (wants, rules) begin
+                person(_x)
+                mother(_x, _m)
+                =>
+                push!(seen, (_x, _m))
+            end
+            @facts (initial, rules) begin
+                dad(doug, milton)
+                guardian(milton, ann)
+                person(doug)
+            end
+            return rules
+        end
+        @inference begin
+            seen = []
+            activate(goal_rules(seen))
+            @test @check(ancestor(doug, _a)) == [bind(:_a => :milton)]
+            @test @check(parent(milton, _p)) == [bind(:_p => :ann)]
+            @test @check(father(milton, _f)) == Retiform.Bindings[]
+            @test @check(mother(doug, _m)) == Retiform.Bindings[]
+            start_inference()
+            @test isempty(seen)
+        end
+        # A forward rule waiting on a superclass asks a subclass's backward rule, also when
+        # the backward rule, or the class, comes later
+        function wants_parent(seen)
+            rules = Ruleset()
+            @rule (wants, rules) begin
+                person(_x)
+                parent(_x, _p)
+                =>
+                push!(seen, (_x, _p))
+            end
+            @facts (initial, rules) begin
+                person(doug)
+                mum(doug, margaret)
+            end
+            return rules
+        end
+        function mothers()
+            rules = Ruleset()
+            @rule (mothers, rules) begin
+                mother(_c, _m)
+                <=
+                mum(_c, _m)
+            end
+            return rules
+        end
+        function mother_class()
+            rules = Ruleset()
+            @class rules mother (parent)
+            return rules
+        end
+        for order in ((wants_parent, mother_class, mothers), (wants_parent, mothers, mother_class),
+                      (mother_class, mothers, wants_parent))
+            @inference begin
+                seen = []
+                for make in order
+                    activate(make === wants_parent ? make(seen) : make())
+                    start_inference()
+                end
+                @test seen == [(:doug, :margaret)]
+            end
+        end
+        # A goal posted before the class is matched against the subclass's rules then
+        @inference begin
+            activate(mothers())
+            @posit mum(doug, margaret)
+            @test @check(parent(doug, _p)) == Retiform.Bindings[]
+            activate(mother_class())
+            @test @check(parent(doug, _p)) == [bind(:_p => :margaret)]
+        end
+    end
+
     @testset "Simple Goal Test example" begin
         # The example writes its rule network graph, so run it in an empty folder
         example = load_example("Simple_Goal_Test.jl")
@@ -2590,6 +2869,78 @@ using Test
             "homer is an ancestor via jessica",
             "stephanie is an ancestor via homer"]
         @test isempty(ancestors(run_example("nobody")))
+        @test isnothing(Retiform.current_inference)
+    end
+
+    @testset "Ancestors classes example" begin
+        example = load_example("AncestorsClasses.jl")
+        function run_example(name)
+            mktemp() do output_path, output
+                mktemp() do input_path, input
+                    println(input, name)
+                    close(input)
+                    open(input_path) do input
+                        redirect_stdio(stdin=input, stdout=output) do
+                            run_main(example)
+                        end
+                    end
+                end
+                close(output)
+                read(output_path, String)
+            end
+        end
+        ancestors(output) = filter(contains("is an ancestor of"), split(output, '\n'))
+
+        lines = ancestors(run_example("penelope"))
+        @test length(lines) == 10
+        @test Set(lines) == Set([
+            "jessica is an ancestor of penelope (mother)",
+            "jeremy is an ancestor of penelope (father)",
+            "mary_elizabeth is an ancestor of penelope (ancestor)",
+            "homer is an ancestor of penelope (ancestor)",
+            "jenny is an ancestor of penelope (ancestor)",
+            "steven is an ancestor of penelope (ancestor)",
+            "stephanie is an ancestor of penelope (ancestor)",
+            "loree is an ancestor of penelope (ancestor)",
+            "john is an ancestor of penelope (ancestor)",
+            "jason is an ancestor of penelope (ancestor)"])
+        @test ancestors(run_example("loree")) == ["jason is an ancestor of loree (father)"]
+        @test isempty(ancestors(run_example("nobody")))
+        @test isnothing(Retiform.current_inference)
+    end
+
+    @testset "Ancestors classes backward example" begin
+        example = load_example("AncestorsClassesBackward.jl")
+        function run_example(name)
+            mktemp() do output_path, output
+                mktemp() do input_path, input
+                    println(input, name)
+                    close(input)
+                    open(input_path) do input
+                        redirect_stdio(stdin=input, stdout=output) do
+                            run_main(example)
+                        end
+                    end
+                end
+                close(output)
+                read(output_path, String)
+            end
+        end
+        ancestors(output) = filter(contains("is an ancestor of"), split(output, '\n'))
+
+        output = run_example("penelope")
+        @test Set(ancestors(output)) == Set(
+            "$a is an ancestor of penelope"
+            for a in (:jessica, :jeremy, :mary_elizabeth, :homer, :jenny, :steven,
+                      :stephanie, :loree, :john, :jason))
+        @test length(ancestors(output)) == 10
+        @test contains(output, "Found 10 ancestors in 13 rules fired")
+        output = run_example("loree")
+        @test ancestors(output) == ["jason is an ancestor of loree"]
+        @test contains(output, "Found 1 ancestor in 0 rules fired")
+        output = run_example("nobody")
+        @test isempty(ancestors(output))
+        @test contains(output, "Found 0 ancestors in 0 rules fired")
         @test isnothing(Retiform.current_inference)
     end
 

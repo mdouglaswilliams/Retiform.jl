@@ -58,8 +58,9 @@ bob is a grandparent of ann
 ```
 
 # The language
-- [`Ruleset`](@ref), [`@rule`](@ref), [`@facts`](@ref), and [`@template`](@ref) define
-  rulesets, their rules and initial facts, and the fields of facts.
+- [`Ruleset`](@ref), [`@rule`](@ref), [`@facts`](@ref), [`@template`](@ref), and
+  [`@class`](@ref) define rulesets, their rules and initial facts, the fields of facts, and
+  the superclasses of predicates.
 - Patterns match facts by position or by field, with variables (`_x`), wildcards (`_` and
   `__`), constraints, and the `no`, `notany`, `any`, `all`, and `notall` existential
   patterns.
@@ -83,7 +84,7 @@ using OrderedCollections: OrderedDict, OrderedSet
 export iswildcard, isdunderwildcard, isvariable
 export Factoid, Fact, Pattern, isfact, ispattern
 export Assertion
-export Ruleset, @rule, @facts, @template
+export Ruleset, @rule, @facts, @template, @class
 export Inference, @inference, current_inference, active_inference
 export set_inference_strategy!, wm
 export @posit, @replace, @modify, @check, check, null_bindings, retract, activate, start_inference, graph_network
@@ -99,19 +100,20 @@ include("Unify.jl")
 include("Rule_DSL.jl")
 include("Network.jl")
 include("Inference.jl")
+include("Class.jl")
 include("Control.jl")
 
 "Print the Retiform.jl greeting."
 function greet()
     printstyled(raw"""
-          ____        _      _____             _               _ _ 
-         |  _ \ _   _| | ___| ____|_ __   __ _(_)_ __   ___   (_) |
-         | |_) | | | | |/ _ \  _| | '_ \ / _` | | '_ \ / _ \  | | |
-         |  _ <| |_| | |  __/ |___| | | | (_| | | | | |  __/_ | | |
-         |_| \_\\__,_|_|\___|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|
-                                         |___/              |__/   
+           ____      _   _  __                         _ _
+          |  _ \ ___| |_(_)/ _| ___  _ __ _ __ ___    (_) |
+          | |_) / _ \ __| | |_ / _ \| '__| '_ ` _ \   | | |
+          |  _ <  __/ |_| |  _| (_) | |  | | | | | |_ | | |
+          |_| \_\___|\__|_|_|  \___/|_|  |_| |_| |_(_)/ |_|
+                                                    |__/
 
-        A Hybrid Rule-Based Inference Engine and Language in Julia
+        A Hybrid Forward and Backward Chaining Rule-Based Inference Engine and Language in Julia
         """, color=:yellow)
     printstyled("Retiform.jl version $(pkgversion(@__MODULE__))\n", color=:yellow)
     printstyled("Julia version $VERSION\n", color=:yellow)

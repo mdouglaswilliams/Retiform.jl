@@ -106,6 +106,8 @@ abstract type AbstractRule end
 - `rules::Vector{Rule}`: the list of rules in the ruleset
 - `facts::Vector{Fact}`: the list of initial facts in the ruleset
 - `templates::Dict{Symbol, Template}`: the templates of the ruleset, by predicate
+- `classes::OrderedDict{Symbol, Vector{Symbol}}`: the direct superclasses of each class
+  declared with [`@class`](@ref), in the order they were declared
 
 # Notes
 - We now allow unnamed rulesets when name is nothing. We need to make sure this
@@ -116,6 +118,7 @@ struct Ruleset
     rules::Vector{AbstractRule}
     facts::Vector{Fact}
     templates::Dict{Symbol, Template}
+    classes::OrderedDict{Symbol, Vector{Symbol}}
 end
 
 """
@@ -131,7 +134,8 @@ Ruleset() = Ruleset(nothing)
 Return a new Ruleset with the given `name` that is initially empty.
 """
 Ruleset(name::Union{Symbol, Nothing}) =
-    Ruleset(name, AbstractRule[], Fact[], Dict{Symbol, Template}())
+    Ruleset(name, AbstractRule[], Fact[], Dict{Symbol, Template}(),
+            OrderedDict{Symbol, Vector{Symbol}}())
 
 # We may want to move this
 

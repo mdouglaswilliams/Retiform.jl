@@ -9,6 +9,7 @@ Ruleset
 @rule
 @facts
 @template
+@class
 ```
 
 ## Running an inference

@@ -70,9 +70,10 @@ A variable is a name that is an underscore followed by an identifier, such as `_
 `_size_1`. If a variable appears more than once in a rule, every place must have the same
 value.
 
-A pattern only matches a fact with the same predicate and the same number of arguments,
-unless it ends with `__`. `__` can only be the last argument: `@rule` throws an
-`ArgumentError` for a pattern such as `p(__, 1)`.
+A pattern only matches a fact with the same predicate, or one of its
+[subclasses](language.md#Classes), and the same number of arguments, unless it ends with `__`.
+`__` can only be the last argument: `@rule` throws an `ArgumentError` for a pattern such
+as `p(__, 1)`.
 
 ### Fields
 
@@ -120,6 +121,47 @@ including its initial facts:
 - a fact already in working memory with the predicate doesn't have every field of the
   template;
 - another activated ruleset has a different template for the predicate.
+
+## Classes
+
+A class hierarchy of predicates lets a rule written for a general predicate match the facts
+of more specific ones. `@class` declares the direct superclasses of a predicate:
+
+```julia
+@class <ruleset> <predicate> (<superclass>, ...)
+```
+
+For example, mothers and fathers are parents, and parents are ancestors:
+
+```julia
+@class rules ancestor ()         # no superclass, which is optional
+@class rules parent (ancestor)
+@class rules mother (parent)
+@class rules father (parent)
+```
+
+When the ruleset is activated:
+
+- A fact matches the patterns of every superclass of its predicate, through any number of
+  steps, as well as those of its own. `father(doug, milton)` matches `parent(_name,
+  _parent)` and `ancestor(_parent, _ancestor)`, and a rule that matches it sees the
+  `father` fact, so `_f = parent(_c, _p)` binds `_f` to it. The fact must still fit the
+  pattern: have its number of arguments, or the fields it names. [`@check`](@ref) answers
+  come from the facts of the subclasses too.
+- A goal reaches the backward rules of every subclass of its predicate, as well as those of
+  its own. A goal for `ancestor(doug, _a)` is proved by a backward rule for `father(_c,
+  _f)`, as the `father` fact it proves matches the goal. A goal for `father` is not proved
+  by a backward rule for `parent`, which could prove a `mother` fact.
+- A predicate can have several superclasses. Through a diamond, as when `father` is a
+  `parent` and a `male` and both are `ancestor`s, a fact matches each pattern once.
+
+The names are not evaluated. Declarations add up: a second `@class` for a predicate, in the
+same ruleset or another, adds to its superclasses. A ruleset with classes can be activated
+after facts have been asserted, and the facts in working memory and the goals posted are
+then matched against the rules of the classes they have joined. `activate` throws an
+`ArgumentError`, and changes nothing, if a class would be its own superclass.
+
+Templates are not inherited: each predicate has its own template, or none.
 
 ## Constraints
 
@@ -174,8 +216,8 @@ active is not changed: activate it again in a new inference to use the new defin
 | `no(<pattern>)` | no fact matches the pattern |
 | `notany(<pattern>)` | no fact matches the pattern, as for `no` |
 | `any(<pattern>)` | at least one fact matches the pattern |
-| `all(<pattern>)` | every fact with the pattern's predicate matches it |
-| `notall(<pattern>)` | at least one fact with the pattern's predicate does not match it |
+| `all(<pattern>)` | every fact with the pattern's predicate, or one of its subclasses, matches it |
+| `notall(<pattern>)` | at least one fact with the pattern's predicate, or one of its subclasses, does not match it |
 
 A rule matches each combination of facts that satisfies all its preconditions at once, and
 runs once for each such combination.
