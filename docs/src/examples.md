@@ -1,6 +1,6 @@
 # Examples
 
-The `examples` folder has seven complete programs. Run each one from the project folder,
+The `examples` folder has eight complete programs. Run each one from the project folder,
 for example:
 
 ```
@@ -148,6 +148,33 @@ The program:
 using Markdown, Retiform
 Markdown.MD(Markdown.Code("julia",
     read(joinpath(pkgdir(Retiform), "examples", "AncestorsClasses.jl"), String)))
+```
+
+## Ancestors, with classes and backward chaining
+
+`examples/AncestorsClassesBackward.jl` has the same classes and facts, but finds the
+ancestors by [backward chaining](language.md#Backward-rules): nothing is proved until it is
+asked for.
+
+- `find_ancestor` is a backward rule, `ancestor(_name, _ancestor) <= parent(_name,
+  _parent), ancestor(_parent, _ancestor)`. A goal for someone's ancestors reaches it, and
+  its preconditions match their parents, as `mother` and `father` facts, and ask for the
+  ancestors of each parent in turn.
+- `main` asks for a name, and then calls `check(Pattern(:ancestor, (name, :_ancestor)))`.
+  The answers are the bindings of `_ancestor` in every fact that matches the goal: the
+  `mother` and `father` facts, through their classes, and the `ancestor` facts the rule
+  proved.
+
+For `penelope`, it prints her ten ancestors and `Found 10 ancestors in 13 rules fired`.
+Only the ancestors of the people asked about are proved: for `loree`, whose only parent,
+`jason`, has none, no rule fires.
+
+The program:
+
+```@eval
+using Markdown, Retiform
+Markdown.MD(Markdown.Code("julia",
+    read(joinpath(pkgdir(Retiform), "examples", "AncestorsClassesBackward.jl"), String)))
 ```
 
 ## Towers of Hanoi

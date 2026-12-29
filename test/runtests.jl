@@ -2909,6 +2909,41 @@ using Test
         @test isnothing(Retiform.current_inference)
     end
 
+    @testset "Ancestors classes backward example" begin
+        example = load_example("AncestorsClassesBackward.jl")
+        function run_example(name)
+            mktemp() do output_path, output
+                mktemp() do input_path, input
+                    println(input, name)
+                    close(input)
+                    open(input_path) do input
+                        redirect_stdio(stdin=input, stdout=output) do
+                            run_main(example)
+                        end
+                    end
+                end
+                close(output)
+                read(output_path, String)
+            end
+        end
+        ancestors(output) = filter(contains("is an ancestor of"), split(output, '\n'))
+
+        output = run_example("penelope")
+        @test Set(ancestors(output)) == Set(
+            "$a is an ancestor of penelope"
+            for a in (:jessica, :jeremy, :mary_elizabeth, :homer, :jenny, :steven,
+                      :stephanie, :loree, :john, :jason))
+        @test length(ancestors(output)) == 10
+        @test contains(output, "Found 10 ancestors in 13 rules fired")
+        output = run_example("loree")
+        @test ancestors(output) == ["jason is an ancestor of loree"]
+        @test contains(output, "Found 1 ancestor in 0 rules fired")
+        output = run_example("nobody")
+        @test isempty(ancestors(output))
+        @test contains(output, "Found 0 ancestors in 0 rules fired")
+        @test isnothing(Retiform.current_inference)
+    end
+
     @testset "Reactor example" begin
         # Run the example, entering the lines on stdin, and return its output
         reactor = load_example("ReactorFields.jl")
