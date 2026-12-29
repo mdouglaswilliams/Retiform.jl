@@ -100,6 +100,14 @@ network, and its agenda of rule instances.
 - `backward_agenda::SortedDict{Int64, AgendaQueue}`: the agenda of backward rule
   instances, which run before any forward rule instance
 - `running::Bool`: whether `start_inference` is running rules (false)
+- `classes::OrderedDict{Symbol, Vector{Symbol}}`: the direct superclasses of each class of
+  the activated rulesets, declared with [`@class`](@ref)
+- `class_ancestors::Dict{Symbol, Vector{Symbol}}`: for each predicate with a superclass,
+  the predicate followed by all of its superclasses. See
+  [`predicate_ancestors`](@ref Retiform.predicate_ancestors).
+- `class_descendants::Dict{Symbol, Vector{Symbol}}`: for each predicate with a subclass,
+  the predicate followed by all of its subclasses. See
+  [`predicate_descendants`](@ref Retiform.predicate_descendants).
 
 You should generally use the [`@inference`](@ref) macro to create a new inference.
 """
@@ -129,6 +137,9 @@ mutable struct Inference
     const pending_goals::Vector{Pattern}
     const backward_agenda::SortedDict{Int64, AgendaQueue, typeof(Base.Order.Reverse)}
     running::Bool
+    const classes::OrderedDict{Symbol, Vector{Symbol}}
+    const class_ancestors::Dict{Symbol, Vector{Symbol}}
+    const class_descendants::Dict{Symbol, Vector{Symbol}}
     Inference() = new(false,
                       1,
                       OrderedDict{Int64, Assertion}(),
@@ -159,7 +170,10 @@ mutable struct Inference
                       -1,
                       Pattern[],
                       SortedDict{Int64, AgendaQueue}(Base.Order.Reverse),
-                      false)
+                      false,
+                      OrderedDict{Symbol, Vector{Symbol}}(),
+                      Dict{Symbol, Vector{Symbol}}(),
+                      Dict{Symbol, Vector{Symbol}}())
 end
 
 """

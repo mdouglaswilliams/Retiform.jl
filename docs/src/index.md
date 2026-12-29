@@ -14,9 +14,9 @@ Version 0.5.0, in early development. The API may change.
 
 - **Works:** forward and backward chaining. This includes rules with variables and
   constraints, backward rules and `@check` queries, facts and patterns with named fields
-  and templates, the `no`, `notany`, `any`, `all`, and `notall` existential patterns,
-  retraction, rule priorities, six agenda strategies, tracing, and graphing the rule
-  network.
+  and templates, class hierarchies of predicates, the `no`, `notany`, `any`, `all`, and
+  `notall` existential patterns, retraction, rule priorities, six agenda strategies,
+  tracing, and graphing the rule network.
 
 ## Where to go next
 
@@ -24,7 +24,7 @@ Version 0.5.0, in early development. The API may change.
   chaining.
 - The [Tutorial](@ref) builds a small program one step at a time.
 - [The Rule Language](@ref) describes every part of the language.
-- [Examples](@ref) walks through the six example programs.
+- [Examples](@ref) walks through the seven example programs.
 - [The Rule Network](@ref) shows how rules are compiled into a network, with the networks
   of four examples.
 - The [API Reference](@ref) documents every exported name.
